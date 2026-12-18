@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,20 +106,21 @@ private fun ProfilePickerScreen(onProfileSelected: (ProfileChoice) -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(26.dp)
         ) {
-            profileChoices.chunked(2).forEach { rowProfiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
-                ) {
-                    rowProfiles.forEach { profile ->
-                        ProfileTile(profile = profile, onClick = { onProfileSelected(profile) })
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                profileChoices.take(3).forEach { profile ->
+                    ProfileTile(profile = profile, onClick = { onProfileSelected(profile) })
                 }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
+                profileChoices.drop(3).forEach { profile ->
+                    ProfileTile(profile = profile, onClick = { onProfileSelected(profile) })
+                }
                 EditProfileTile()
             }
         }
@@ -198,20 +199,12 @@ private fun ProfileLoadingScreen(profile: ProfileChoice, onFinished: () -> Unit)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             ProfileAvatar(profile = profile, size = 104.dp)
             Spacer(Modifier.height(26.dp))
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(NetflixRed.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(NetflixRed)
-                )
-            }
+            CircularProgressIndicator(
+                modifier = Modifier.size(34.dp),
+                color = NetflixRed,
+                trackColor = Color(0xFF333333),
+                strokeWidth = 3.dp
+            )
         }
     }
 }
