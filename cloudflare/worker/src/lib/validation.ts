@@ -35,6 +35,18 @@ export function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
+export function parseOptionalDateFilter(value: string | undefined, name: string): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) {
+    throw new HttpError(400, "INVALID_FILTER", `The ${name} filter must be a valid YYYY-MM-DD date.`);
+  }
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new HttpError(400, "INVALID_FILTER", `The ${name} filter must be a valid YYYY-MM-DD date.`);
+  }
+  return value;
+}
+
 export function parseQueryNumber(value: string | undefined, fallback: number, min: number, max: number): number {
   if (value === undefined || value === "") return fallback;
   const parsed = Number(value);

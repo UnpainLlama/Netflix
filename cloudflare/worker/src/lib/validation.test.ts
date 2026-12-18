@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  mediaTypeSchema, positiveIdSchema, profileCreateSchema,
+  mediaTypeSchema, positiveIdSchema, profileCreateSchema, parseOptionalDateFilter,
   settingsUpdateSchema, watchlistCreateSchema
 } from "./validation";
 
@@ -20,6 +20,12 @@ describe("request schemas", () => {
     expect(profileCreateSchema.safeParse({ displayName: "x".repeat(33) }).success).toBe(false);
     expect(watchlistCreateSchema.safeParse({ mediaType: "movie", tmdbId: 550 }).success).toBe(true);
     expect(watchlistCreateSchema.safeParse({ mediaType: "person", tmdbId: 550 }).success).toBe(false);
+  });
+  it("accepts real dates and rejects impossible calendar dates", () => {
+    expect(parseOptionalDateFilter("2026-12-18", "start date")).toBe("2026-12-18");
+    expect(() => parseOptionalDateFilter("2026-02-30", "start date")).toThrow();
+    expect(() => parseOptionalDateFilter("invalid", "start date")).toThrow();
+    expect(parseOptionalDateFilter(undefined, "start date")).toBeUndefined();
   });
   it("validates language, region and image quality settings", () => {
     expect(settingsUpdateSchema.safeParse({ languageTag: "en-US", regionCode: "ZA" }).success).toBe(true);
