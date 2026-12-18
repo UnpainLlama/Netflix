@@ -25,3 +25,13 @@ Native Android streaming-catalog frontend based on the supplied 49-screen refere
 ## Project status
 
 Initial repository setup. Implementation will proceed in small, buildable increments.
+
+## Developer handoff
+
+Implementation contracts for parallel UI and Android data-layer work are maintained in [docs/](docs/README.md):
+
+- [Screen specification](docs/SCREEN_SPECIFICATION.md)
+- [TMDB API contract](docs/TMDB_API_CONTRACT.md)
+- [UI/data integration contract](docs/UI_DATA_INTEGRATION.md)
+
+These documents define the screen inventory, interactions, TMDB endpoint mapping, shared domain/repository contracts, error states, persistence rules and workstream ownership.
