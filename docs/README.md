@@ -1,50 +1,53 @@
 # Implementation handoff
 
-This directory is the shared contract for parallel UI and Android data-layer development.
+## Current architecture (2026-12-18)
 
-## Documents
+The Android app is a native Kotlin/Compose client. All TMDB metadata requests go through the Cloudflare Worker API; the TMDB read token is never stored on the device. The Android client authenticates with Better Auth and sends a bearer session token to authenticated API routes.
 
-- [Screen specification](SCREEN_SPECIFICATION.md) — screens, visual hierarchy, interactions, navigation, screen states and explicit exclusions.
-- [TMDB API contract](TMDB_API_CONTRACT.md) — endpoint matrix, query behavior, response mapping, image rules, credentials, errors and cache requirements.
-- [UI/data integration contract](UI_DATA_INTEGRATION.md) — shared domain models, repository interfaces, UI-state contract, ownership boundaries and integration checklist.
+The backend implementation is currently on the non-merged branch `backend/cloudflare-foundation`. See [the ten-slice implementation and review record](BACKEND_IMPLEMENTATION_PLAN.md).
 
-## Project-wide decisions
+## Current documents
 
-- Native Android application: Kotlin, Jetpack Compose, Material 3, MVVM, Navigation Compose.
-- Package: `com.unpainllama.netflix`; single Android application module.
-- TMDB is the only live metadata source. The client calls TMDB directly; there is no custom backend service, authentication service, cloud database or streaming service in scope.
-- Local persistence is Room + DataStore. Profile, watchlist and settings behavior must remain replaceable behind interfaces.
-- No video playback, player, DRM, streaming, payments or account authentication.
-- The screenshot set and Revision 2 requirements define the product. Do not add Netflix-only editorial features or fabricate metadata when TMDB has no corresponding field.
-- UI and data layers may be developed independently only against the contracts in these documents. Changes to shared contracts must be agreed and reflected here before implementation diverges.
+- [Backend API v1](BACKEND_API.md) — authentication, catalog, search, profiles, watchlists, preferences, and administrator endpoints.
+- [Cloudflare deployment](CLOUDFLARE_DEPLOYMENT.md) — GitHub Actions credentials, Worker secrets, D1 provisioning and deployment.
+- [Backend implementation plan](BACKEND_IMPLEMENTATION_PLAN.md) — ten slices, current state, review findings and acceptance checklist.
+- [Screen specification](SCREEN_SPECIFICATION.md) — screen inventory, interactions, layout and navigation requirements.
+- [TMDB API contract](TMDB_API_CONTRACT.md) — historical TMDB endpoint and media-field mapping; the direct Android transport and credential sections are superseded by Backend API v1.
+- [UI/data integration contract](UI_DATA_INTEGRATION.md) — shared domain/presentation boundaries, plus backend integration addendum.
 
-## Parallel ownership
+## Product decisions
 
-| Workstream | Owns | Must not own |
-|---|---|---|
-| UI worker | Compose screens, feature ViewModels, reusable UI, layout, navigation entry points, screen-state rendering and UI tests | Retrofit DTOs, OkHttp configuration, credential encryption, Room entities/DAOs, TMDB transport |
-| Data-layer worker | TMDB API, DTOs, mapping, domain repositories, use cases, Room/DataStore, credential provider, caches and repository tests | Feature screen layouts, screenshot-specific Compose components |
-| Joint contract | Domain models, repository interfaces, public UI state types, navigation route signatures and acceptance criteria | Duplicated parallel definitions |
+- Android package: `com.unpainllama.netflix`.
+- Kotlin, Jetpack Compose, Material 3, MVVM and Navigation Compose.
+- Mandatory sign-in; no guest access.
+- Email/password and Google identity.
+- Server-owned roles: `user` by default and `admin` only through protected one-time setup.
+- Up to five account profiles, with per-profile watchlists.
+- Cloudflare Workers + Hono + D1; Better Auth for user sessions and TOTP.
+- Room and DataStore remain Android-local cache and client preferences; server data is canonical for accounts, profiles, watchlists and synced settings.
+- No playback, DRM, downloads, payment, or video streaming backend.
+- TMDB artwork is loaded from its image CDN; metadata is fetched through the Worker API.
 
-## Source of truth and change control
+## Ownership boundaries
 
-1. Use the public domain contracts in [UI/data integration contract](UI_DATA_INTEGRATION.md); do not expose TMDB DTOs to Compose.
-2. Keep nullable fields nullable when TMDB may omit them. Do not turn missing data into invented display values.
-3. Every new screen must define loading, content, empty, credential-required and retryable-error behavior as applicable.
-4. New API calls must identify the screen/use case, query parameters, pagination requirements, mapping and cache policy.
-5. Any intentional deviation from Revision 2 must be recorded here with a reason and agreed by both workstreams.
-6. Build, lint and tests must pass on `main` before considering an integration slice complete.
+| Workstream | Owns |
+|---|---|
+| Android UI | Compose screens, feature ViewModels, presentation state, navigation and UI tests |
+| Android data | Retrofit Worker API client, Better Auth client/session storage, domain mapping, Room cache, DataStore, Paging and repository tests |
+| Cloudflare backend | Better Auth, Hono API, D1 migrations, TMDB proxy/cache, profile/watchlist/settings API, admin authorization/audit, deployment |
+| Admin web client | Separate dashboard consuming the MFA-gated admin API |
 
-## Verification status
+Never expose TMDB DTOs, Room entities, Retrofit services, Better Auth implementation types or D1 rows directly to Compose screens.
 
-These documents describe the implementation contract. They do not claim that the screens or API integrations are already implemented.
+## Security rules
 
-## Official TMDB references
+- Do not commit secrets. Worker secrets are injected by GitHub Actions; local values belong in ignored `.dev.vars`.
+- An Android bearer session token must be protected using Android Keystore-backed encryption.
+- The TMDB read token stays in the Worker and is never returned to clients.
+- Public registration cannot choose or update a role.
+- Admin API authorization is enforced server-side; client-side role checks are presentation only.
+- Do not implement impersonation or self-promotion.
 
-- [Finding data: search, discover and find](https://developer.themoviedb.org/docs/finding-data)
-- [Search and query for details](https://developer.themoviedb.org/docs/search-and-query-for-details)
-- [Append to response](https://developer.themoviedb.org/docs/append-to-response)
-- [Image basics](https://developer.themoviedb.org/docs/image-basics)
-- [Movie discover reference](https://developer.themoviedb.org/reference/discover-movie)
-- [TV discover reference](https://developer.themoviedb.org/reference/discover-tv)
-- [TV season details reference](https://developer.themoviedb.org/reference/tv-season-details)
+## Historical contract notice
+
+The older TMDB direct-client and in-memory profile/watchlist instructions in the earlier handoff documents predate the account/backend decision. Use the backend API and the addenda in those documents for new integration work. Do not restore direct Android-to-TMDB requests or client-held TMDB credentials.

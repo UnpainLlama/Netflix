@@ -1,0 +1,23 @@
+{
+  "name": "netflix-app",
+  "private": true,
+  "scripts": {
+    "backend:dev": "wrangler dev --config wrangler.jsonc",
+    "backend:check": "npm run backend:types && npm run backend:typecheck && npm run backend:test",
+    "backend:types": "wrangler types --config wrangler.jsonc",
+    "backend:typecheck": "tsc --noEmit",
+    "backend:test": "vitest run",
+    "backend:deploy": "wrangler deploy --config wrangler.jsonc"
+  },
+  "dependencies": {
+    "better-auth": "^1.6.20",
+    "hono": "^4.10.6",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261216.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.102.0"
+  }
+}

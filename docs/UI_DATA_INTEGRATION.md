@@ -1,3 +1,5 @@
+> **Backend integration addendum (2026-12-18):** The account/backend decision supersedes the earlier local-only profile/watchlist and direct-TMDB assumptions below. The Android data layer now calls the Cloudflare Worker API, not TMDB directly. Better Auth bearer sessions are mandatory; the TMDB read token remains a Worker Secret. D1 is canonical for accounts, up to five profiles per account, profile-scoped watchlists, and synced account preferences. Room may cache this data locally but must not be treated as the source of authorization or cross-device truth. Implement the shared interfaces below against [Backend API v1](BACKEND_API.md); profile selection remains an Android presentation/local preference, while profile records and watchlists sync to the server.
+
 # UI / data-layer integration contract
 
 This is the contract between the Compose UI workstream and the Android data-layer workstream. Its purpose is to let both workers build independently without exposing Retrofit/Room implementation details to feature UI or forcing the data worker to depend on Compose.

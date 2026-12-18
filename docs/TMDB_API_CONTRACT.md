@@ -1,3 +1,5 @@
+> **Architecture update (2026-12-18):** This document's earlier direct Android-to-TMDB transport and device credential guidance is a legacy draft. The current boundary is Android → authenticated Cloudflare Worker API → TMDB. Keep its media-field mapping as a reference, but do not put a TMDB key/token on Android. See [Backend API v1](BACKEND_API.md) and [Cloudflare deployment](CLOUDFLARE_DEPLOYMENT.md) for the current service contract.
+
 # TMDB API and data-layer contract
 
 This document is for the Android data-layer worker. It specifies the TMDB requests required by the screens and the normalized data the UI expects. TMDB DTOs must not leak into Compose.
