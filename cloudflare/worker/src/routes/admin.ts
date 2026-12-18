@@ -163,12 +163,13 @@ adminRoutes.post("/admin/bootstrap", async (c) => {
     throw new HttpError(404, "NOT_FOUND", "The requested resource was not found.");
   }
 
+  const bootstrapNow = Date.now();
   await c.env.DB.prepare(
-    "INSERT OR IGNORE INTO admin_bootstrap_state (id, completed, inProgress) VALUES ('primary', 0, 0)"
+    "INSERT OR IGNORE INTO admin_bootstrap_state (id, completed, inProgress, startedAt) VALUES ('primary', 0, 0, NULL)"
   ).run();
   const claim = await c.env.DB.prepare(
-    "UPDATE admin_bootstrap_state SET inProgress = 1 WHERE id = 'primary' AND completed = 0 AND inProgress = 0"
-  ).run();
+    "UPDATE admin_bootstrap_state SET inProgress = 1, startedAt = ? WHERE id = 'primary' AND completed = 0 AND (inProgress = 0 OR startedAt IS NULL OR startedAt < ?)"
+  ).bind(bootstrapNow, bootstrapNow - 10 * 60 * 1000).run();
   if (claim.meta.changes !== 1) {
     throw new HttpError(409, "ADMIN_BOOTSTRAP_CLOSED", "Administrator bootstrap has already been claimed or completed.");
   }
@@ -196,7 +197,7 @@ adminRoutes.post("/admin/bootstrap", async (c) => {
     await c.env.DB.batch([
       c.env.DB.prepare("UPDATE user SET role = 'admin', emailVerified = 1, updatedAt = ? WHERE id = ?")
         .bind(now, createdUserId),
-      c.env.DB.prepare("UPDATE admin_bootstrap_state SET completed = 1, inProgress = 0 WHERE id = 'primary'")
+      c.env.DB.prepare("UPDATE admin_bootstrap_state SET completed = 1, inProgress = 0, startedAt = NULL WHERE id = 'primary'")
     ]);
     await audit(c.env.DB, createdUserId, "admin.bootstrap", createdUserId).run();
 
@@ -211,7 +212,7 @@ adminRoutes.post("/admin/bootstrap", async (c) => {
         .bind(createdUserId).run();
     }
     await c.env.DB.prepare(
-      "UPDATE admin_bootstrap_state SET inProgress = 0 WHERE id = 'primary' AND completed = 0"
+      "UPDATE admin_bootstrap_state SET inProgress = 0, startedAt = NULL WHERE id = 'primary' AND completed = 0"
     ).run();
     throw error;
   }

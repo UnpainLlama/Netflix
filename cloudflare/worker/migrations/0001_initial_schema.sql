@@ -102,9 +102,10 @@ CREATE TABLE IF NOT EXISTS user_preferences (
 CREATE TABLE IF NOT EXISTS admin_bootstrap_state (
   id TEXT PRIMARY KEY NOT NULL CHECK (id = 'primary'),
   completed INTEGER NOT NULL DEFAULT 0,
-  inProgress INTEGER NOT NULL DEFAULT 0
+  inProgress INTEGER NOT NULL DEFAULT 0,
+  startedAt INTEGER
 );
-INSERT OR IGNORE INTO admin_bootstrap_state (id, completed, inProgress) VALUES ('primary', 0, 0);
+INSERT OR IGNORE INTO admin_bootstrap_state (id, completed, inProgress, startedAt) VALUES ('primary', 0, 0, NULL);
 
 CREATE TABLE IF NOT EXISTS admin_mfa_sessions (
   sessionId TEXT PRIMARY KEY NOT NULL REFERENCES session(id) ON DELETE CASCADE,
