@@ -13,18 +13,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,15 +29,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.unpainllama.netflix.profile.data.LocalProfileRepository
-import com.unpainllama.netflix.profile.data.Profile
-import com.unpainllama.netflix.profile.data.ProfileRepository
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.unpainllama.netflix.core.ui.components.AppNavigationItem
 import com.unpainllama.netflix.core.ui.components.FloatingBottomNavigation
 import com.unpainllama.netflix.core.ui.components.NavigationIcon
 import com.unpainllama.netflix.core.ui.components.NetflixTopBar
 import com.unpainllama.netflix.core.ui.components.TopBarAction
 import com.unpainllama.netflix.core.ui.components.TopBarIcon
+import com.unpainllama.netflix.profile.data.Profile
+import com.unpainllama.netflix.profile.ui.ProfileViewModel
 import kotlinx.coroutines.delay
 
 private val NetflixRed = Color(0xFFE50914)
@@ -50,45 +51,319 @@ private val ScreenBlack = Color(0xFF050505)
 private val MutedWhite = Color(0xFFB3B3B3)
 private val PlaceholderAvatar = Color(0xFF3B3B3B)
 
-private enum class AppStage { Profiles, Loading, Main }
-private enum class MainTab(val label: String) {
-    Home("Home"),
-    Search("Search"),
-    MyNetflix("My Netflix")
+private enum class MainTab(
+    val route: String,
+    val label: String,
+    val icon: NavigationIcon
+) {
+    Home(AppRoutes.HOME, "Home", NavigationIcon.Home),
+    Search(AppRoutes.SEARCH, "Search", NavigationIcon.Search),
+    MyNetflix(AppRoutes.MY_NETFLIX, "My Netflix", NavigationIcon.Profile);
+
+    companion object {
+        fun fromRoute(route: String?): MainTab =
+            entries.firstOrNull { it.route == route } ?: Home
+    }
+}
+
+/**
+ * Root navigation entry point. Profile state is supplied by a Hilt ViewModel;
+ * screens no longer construct data repositories or own navigation-stage state.
+ */
+@Composable
+fun AppNavigation(
+    profileViewModel: ProfileViewModel = hiltViewModel()
+) {
+    val profiles by profileViewModel.profiles.collectAsState()
+    val selectedProfileId by profileViewModel.selectedProfileId.collectAsState()
+    val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId }
+    val navController = rememberNavController()
+
+    NavHost(
+        navController = navController,
+        startDestination = AppRoutes.PROFILES,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        composable(AppRoutes.PROFILES) {
+            ProfilePickerScreen(
+                profiles = profiles,
+                onProfileSelected = { profile ->
+                    profileViewModel.selectProfile(profile.id)
+                    navController.navigate(AppRoutes.profileLoading(profile.id))
+                }
+            )
+        }
+
+        composable(
+            route = AppRoutes.PROFILE_LOADING,
+            arguments = listOf(
+                navArgument(AppRoutes.PROFILE_ID_ARGUMENT) {
+                    type = NavType.StringType
+                }
+            )
+        ) { entry ->
+            val profileId = entry.arguments?.getString(AppRoutes.PROFILE_ID_ARGUMENT).orEmpty()
+            val profile = profiles.firstOrNull { it.id == profileId }
+
+            LaunchedEffect(profileId, profile?.id) {
+                if (profile == null) {
+                    navController.navigate(AppRoutes.PROFILES) {
+                        popUpTo(AppRoutes.PROFILE_LOADING) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } else {
+                    // Temporary transition; a later slice will wait for initial catalog data.
+                    delay(900)
+                    navController.navigate(AppRoutes.HOME) {
+                        popUpTo(AppRoutes.PROFILES) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            if (profile != null) {
+                ProfileLoadingScreen(profile = profile)
+            } else {
+                LoadingPlaceholder()
+            }
+        }
+
+        composable(AppRoutes.HOME) {
+            MainShell(
+                profile = selectedProfile,
+                selectedTab = MainTab.Home,
+                navController = navController,
+                onSwitchProfile = { navController.returnToProfiles() }
+            ) {
+                DestinationContent(
+                    title = "Home",
+                    message = "Your home screen starts here."
+                )
+            }
+        }
+
+        composable(AppRoutes.SEARCH) {
+            MainShell(
+                profile = selectedProfile,
+                selectedTab = MainTab.Search,
+                navController = navController,
+                onSwitchProfile = { navController.returnToProfiles() }
+            ) {
+                DestinationContent(
+                    title = "Search",
+                    message = "Search experience is coming in a later slice."
+                )
+            }
+        }
+
+        composable(AppRoutes.MY_NETFLIX) {
+            MainShell(
+                profile = selectedProfile,
+                selectedTab = MainTab.MyNetflix,
+                navController = navController,
+                onSwitchProfile = { navController.returnToProfiles() }
+            ) {
+                MyNetflixPlaceholder(
+                    profile = selectedProfile,
+                    onSwitchProfile = { navController.returnToProfiles() }
+                )
+            }
+        }
+
+        composable(AppRoutes.HOLIDAYS) {
+            DestinationRoute(
+                profile = selectedProfile,
+                selectedTab = MainTab.Home,
+                navController = navController,
+                title = "Holiday Wonderland",
+                message = "Holiday browsing destination."
+            )
+        }
+
+        composable(AppRoutes.SHOWS) {
+            DestinationRoute(
+                profile = selectedProfile,
+                selectedTab = MainTab.Home,
+                navController = navController,
+                title = "Shows",
+                message = "TV browsing destination."
+            )
+        }
+
+        composable(AppRoutes.MOVIES) {
+            DestinationRoute(
+                profile = selectedProfile,
+                selectedTab = MainTab.Home,
+                navController = navController,
+                title = "Movies",
+                message = "Movie browsing destination."
+            )
+        }
+
+        composable(AppRoutes.SETTINGS) {
+            DestinationRoute(
+                profile = selectedProfile,
+                selectedTab = MainTab.MyNetflix,
+                navController = navController,
+                title = "App Settings",
+                message = "Application preferences and TMDB configuration."
+            )
+        }
+
+        composable(
+            route = AppRoutes.MOVIE_DETAILS,
+            arguments = listOf(
+                navArgument(AppRoutes.MEDIA_ID_ARGUMENT) { type = NavType.StringType }
+            )
+        ) { entry ->
+            DestinationRoute(
+                profile = selectedProfile,
+                selectedTab = MainTab.Home,
+                navController = navController,
+                title = "Movie details",
+                message = "TMDB movie ID: ${entry.arguments?.getString(AppRoutes.MEDIA_ID_ARGUMENT).orEmpty()}"
+            )
+        }
+
+        composable(
+            route = AppRoutes.TV_DETAILS,
+            arguments = listOf(
+                navArgument(AppRoutes.MEDIA_ID_ARGUMENT) { type = NavType.StringType }
+            )
+        ) { entry ->
+            DestinationRoute(
+                profile = selectedProfile,
+                selectedTab = MainTab.Home,
+                navController = navController,
+                title = "TV details",
+                message = "TMDB TV ID: ${entry.arguments?.getString(AppRoutes.MEDIA_ID_ARGUMENT).orEmpty()}"
+            )
+        }
+    }
+}
+
+private fun NavHostController.returnToProfiles() {
+    navigate(AppRoutes.PROFILES) {
+        popUpTo(AppRoutes.HOME) { inclusive = true }
+        launchSingleTop = true
+    }
 }
 
 @Composable
-fun AppNavigation(
-    profileRepository: ProfileRepository = remember { LocalProfileRepository() }
+private fun DestinationRoute(
+    profile: Profile?,
+    selectedTab: MainTab,
+    navController: NavHostController,
+    title: String,
+    message: String
 ) {
-    val profiles by profileRepository.profiles.collectAsState()
-    val selectedProfileId by profileRepository.selectedProfileId.collectAsState()
-    var stage by remember { mutableStateOf(AppStage.Profiles) }
+    MainShell(
+        profile = profile,
+        selectedTab = selectedTab,
+        navController = navController,
+        onSwitchProfile = { navController.returnToProfiles() }
+    ) {
+        DestinationContent(title = title, message = message)
+    }
+}
 
-    val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId }
+@Composable
+private fun MainShell(
+    profile: Profile?,
+    selectedTab: MainTab,
+    navController: NavHostController,
+    onSwitchProfile: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().background(ScreenBlack)) {
+        NetflixTopBar(
+            title = "Netflix",
+            modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+            actions = listOf(
+                TopBarAction(
+                    id = "downloads",
+                    contentDescription = "Downloads",
+                    icon = TopBarIcon.Downloads,
+                    onClick = {}
+                ),
+                TopBarAction(
+                    id = "notifications",
+                    contentDescription = "Notifications",
+                    icon = TopBarIcon.Notifications,
+                    onClick = {}
+                )
+            )
+        )
 
-    when (stage) {
-        AppStage.Profiles -> ProfilePickerScreen(
-            profiles = profiles,
-            onProfileSelected = { profile ->
-                profileRepository.selectProfile(profile.id)
-                stage = AppStage.Loading
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
+        }
+
+        FloatingBottomNavigation(
+            items = MainTab.entries.map { tab ->
+                AppNavigationItem(
+                    route = tab.route,
+                    label = tab.label,
+                    selected = tab == selectedTab,
+                    icon = tab.icon
+                )
+            },
+            onItemSelected = { item ->
+                navController.navigate(item.route) {
+                    popUpTo(AppRoutes.HOME) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
             }
         )
-        AppStage.Loading -> selectedProfile?.let { profile ->
-            ProfileLoadingScreen(profile = profile) {
-                stage = AppStage.Main
-            }
-        } ?: ProfilePickerScreen(profiles = profiles, onProfileSelected = {
-            profileRepository.selectProfile(it.id)
-            stage = AppStage.Loading
-        })
-        AppStage.Main -> selectedProfile?.let { profile ->
-            MainShell(profile = profile, onSwitchProfile = { stage = AppStage.Profiles })
-        } ?: ProfilePickerScreen(profiles = profiles, onProfileSelected = {
-            profileRepository.selectProfile(it.id)
-            stage = AppStage.Loading
-        })
+    }
+}
+
+@Composable
+private fun DestinationContent(title: String, message: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = message,
+            color = MutedWhite,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun MyNetflixPlaceholder(
+    profile: Profile?,
+    onSwitchProfile: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        DestinationContent(
+            title = "My Netflix",
+            message = "Your profile and saved titles will appear here."
+        )
+        if (profile != null) {
+            Spacer(Modifier.height(18.dp))
+            ProfileAvatar(
+                profile = profile,
+                size = 48.dp,
+                modifier = Modifier.clickable(onClick = onSwitchProfile)
+            )
+        }
     }
 }
 
@@ -130,9 +405,12 @@ private fun ProfilePickerScreen(
                 profileRow.forEach { profile ->
                     ProfileTile(profile = profile, onClick = { onProfileSelected(profile) })
                 }
-                repeat(3 - profileRow.size) { Spacer(Modifier.width(112.dp)) }
+                repeat(3 - profileRow.size) {
+                    Spacer(Modifier.width(112.dp))
+                }
             }
         }
+
         if (profiles.size < 5) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -163,9 +441,13 @@ private fun ProfileTile(profile: Profile, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProfileAvatar(profile: Profile, size: Dp) {
+private fun ProfileAvatar(
+    profile: Profile,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(8.dp))
             .background(PlaceholderAvatar),
@@ -198,12 +480,7 @@ private fun AddProfilePlaceholder() {
 }
 
 @Composable
-private fun ProfileLoadingScreen(profile: Profile, onFinished: () -> Unit) {
-    LaunchedEffect(profile.id) {
-        // Temporary transition; later wait for the selected profile's initial catalog data.
-        delay(900)
-        onFinished()
-    }
+private fun ProfileLoadingScreen(profile: Profile) {
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black),
         contentAlignment = Alignment.Center
@@ -222,72 +499,11 @@ private fun ProfileLoadingScreen(profile: Profile, onFinished: () -> Unit) {
 }
 
 @Composable
-private fun MainShell(profile: Profile, onSwitchProfile: () -> Unit) {
-    var selectedTab by remember { mutableStateOf(MainTab.Home) }
-    Column(modifier = Modifier.fillMaxSize().background(ScreenBlack)) {
-        NetflixTopBar(
-            title = "Netflix",
-            modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
-            actions = listOf(
-                TopBarAction(
-                    id = "downloads",
-                    contentDescription = "Downloads",
-                    icon = TopBarIcon.Downloads,
-                    onClick = {}
-                ),
-                TopBarAction(
-                    id = "notifications",
-                    contentDescription = "Notifications",
-                    icon = TopBarIcon.Notifications,
-                    onClick = {}
-                )
-            )
-        )
-        Box(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(selectedTab.label, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = when (selectedTab) {
-                        MainTab.Home -> "Your home screen starts here"
-                        MainTab.Search -> "Search experience is coming in the next slice."
-                        MainTab.MyNetflix -> "Your profile and saved titles will appear here."
-                    },
-                    color = MutedWhite,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center
-                )
-                if (selectedTab == MainTab.MyNetflix) {
-                    Spacer(Modifier.height(18.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(PlaceholderAvatar)
-                            .clickable(onClick = onSwitchProfile),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(profile.displayName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-        FloatingBottomNavigation(
-            items = listOf(
-                AppNavigationItem("home", MainTab.Home.label, selectedTab == MainTab.Home, NavigationIcon.Home),
-                AppNavigationItem("search", MainTab.Search.label, selectedTab == MainTab.Search, NavigationIcon.Search),
-                AppNavigationItem("my-netflix", MainTab.MyNetflix.label, selectedTab == MainTab.MyNetflix, NavigationIcon.Profile)
-            ),
-            onItemSelected = { item ->
-                selectedTab = when (item.route) {
-                    "search" -> MainTab.Search
-                    "my-netflix" -> MainTab.MyNetflix
-                    else -> MainTab.Home
-                }
-            }
-        )
+private fun LoadingPlaceholder() {
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(color = NetflixRed)
     }
 }
