@@ -213,12 +213,16 @@ fun AppNavigation(
         composable(
             route = AppRoutes.MOVIE_DETAILS,
             arguments = listOf(
-                navArgument(AppRoutes.MEDIA_ID_ARGUMENT) { type = NavType.StringType }
+                navArgument(AppRoutes.MEDIA_ID_ARGUMENT) { type = NavType.StringType },
+                navArgument(AppRoutes.ORIGIN_ARGUMENT) {
+                    type = NavType.StringType
+                    defaultValue = AppRoutes.HOME
+                }
             )
         ) { entry ->
             DestinationRoute(
                 profile = selectedProfile,
-                selectedTab = MainTab.Home,
+                selectedTab = MainTab.fromRoute(entry.arguments?.getString(AppRoutes.ORIGIN_ARGUMENT)),
                 navController = navController,
                 title = "Movie details",
                 message = "TMDB movie ID: ${entry.arguments?.getString(AppRoutes.MEDIA_ID_ARGUMENT).orEmpty()}"
@@ -228,12 +232,16 @@ fun AppNavigation(
         composable(
             route = AppRoutes.TV_DETAILS,
             arguments = listOf(
-                navArgument(AppRoutes.MEDIA_ID_ARGUMENT) { type = NavType.StringType }
+                navArgument(AppRoutes.MEDIA_ID_ARGUMENT) { type = NavType.StringType },
+                navArgument(AppRoutes.ORIGIN_ARGUMENT) {
+                    type = NavType.StringType
+                    defaultValue = AppRoutes.HOME
+                }
             )
         ) { entry ->
             DestinationRoute(
                 profile = selectedProfile,
-                selectedTab = MainTab.Home,
+                selectedTab = MainTab.fromRoute(entry.arguments?.getString(AppRoutes.ORIGIN_ARGUMENT)),
                 navController = navController,
                 title = "TV details",
                 message = "TMDB TV ID: ${entry.arguments?.getString(AppRoutes.MEDIA_ID_ARGUMENT).orEmpty()}"
