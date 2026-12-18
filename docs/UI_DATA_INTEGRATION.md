@@ -217,8 +217,8 @@ interface CatalogRepository {
 }
 
 interface ProfileRepository {
-    val profiles: Flow<List<Profile>>
-    val selectedProfileId: Flow<String?>
+    val profiles: StateFlow<List<Profile>>
+    val selectedProfileId: StateFlow<String?>
     suspend fun selectProfile(profileId: String)
 }
 
@@ -250,7 +250,7 @@ Implementation notes:
 - If catalog functions need explicit category/query types, prefer a typed `CatalogQuery` over free-form strings.
 - Prefer suspend functions for bounded first-page/detail requests and Flow for observable local state.
 - Search must debounce 300 ms and cancel obsolete requests. The repository may expose a PagingSource/Flow; do not launch uncancellable work for every keystroke.
-- A Home readiness callback is emitted by the Home feature only after hero and first row are ready. The profile loading route waits for this signal, with a hard three-second cap.
+- Profile startup is coordinated by the app root. Selecting a profile immediately shows the loading overlay, persists the selected profile, then opens Home underneath that overlay. Home reports readiness only after its hero and first catalog row are render-ready. The overlay is removed on that profile-scoped signal or after a hard three-second cap, whichever occurs first. Credential-required and retryable-error states count as render-ready states; a fixed delay must never be used as a readiness substitute.
 
 ## 5. Result, errors and screen-state contract
 
@@ -313,7 +313,7 @@ Expected operations:
 
 Rules:
 - Keep route-building/encoding in navigation package.
-- Detail pages preserve originating bottom tab.
+- Detail routes use positive Long TMDB IDs, not arbitrary strings, and preserve the originating bottom tab.
 - Switching tabs saves/restores per-tab state.
 - More Like This navigates to another details route, with Back returning to the current details route.
 - Keep profile sheet/category/season selector as overlays rather than top-level tab destinations.
@@ -364,3 +364,18 @@ data class Profile(
 - [ ] Optional data hidden rather than invented.
 - [ ] Main branch build, lint, unit tests and required UI tests pass.
 - [ ] Both workstreams agree that contract changes are documented before merging.
+
+
+## 10. Profile startup and navigation readiness (Slice 4.2)
+
+The selected-profile loading surface is a root overlay, not a navigation destination. Home must become the active destination and compose underneath the overlay so its ViewModel can request the initial catalog.
+
+Sequence:
+1. The profile picker calls `ProfileViewModel.selectProfile(profileId)`.
+2. The ViewModel enters `ProfileStartupState.Loading(profileId)` immediately and starts the three-second timeout.
+3. Profile selection is persisted through the suspendable `ProfileRepository.selectProfile` contract.
+4. After persistence succeeds, a one-shot navigation event opens Home and removes the profile picker from the back stack.
+5. Home calls `markInitialCatalogReady(profileId)` only after the hero and first row are render-ready.
+6. The ViewModel ignores readiness signals for any profile other than the profile currently loading. The timeout releases the overlay even when credentials are absent or requests fail.
+
+Do not trigger readiness from the Slice 4 Home placeholder. The Home feature implementation owns the real readiness signal. If selection persistence fails, navigation remains on the picker and the picker displays a recoverable selection error.

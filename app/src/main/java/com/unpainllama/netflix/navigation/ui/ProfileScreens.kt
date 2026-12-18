@@ -1,11 +1,18 @@
 package com.unpainllama.netflix.navigation.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,14 +23,22 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -36,17 +51,21 @@ private val ScreenBlack = Color(0xFF050505)
 private val MutedWhite = Color(0xFFB3B3B3)
 private val PlaceholderAvatar = Color(0xFF3B3B3B)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfilePickerScreen(
     profiles: List<Profile>,
-    onProfileSelected: (Profile) -> Unit
+    selectionError: Boolean,
+    onProfileSelected: (Profile) -> Unit,
+    onEditClick: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBlack)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 24.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -66,60 +85,83 @@ fun ProfilePickerScreen(
         )
         Spacer(Modifier.height(30.dp))
 
-        profiles.chunked(3).forEach { profileRow ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 26.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                profileRow.forEach { profile ->
-                    ProfileTile(profile = profile, onClick = { onProfileSelected(profile) })
-                }
-                repeat(3 - profileRow.size) {
-                    Spacer(Modifier.width(112.dp))
-                }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            maxItemsInEachRow = 3,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            profiles.forEach { profile ->
+                ProfileTile(profile = profile, onClick = { onProfileSelected(profile) })
             }
+            EditProfileTile(onClick = onEditClick)
         }
 
-        if (profiles.size < 5) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                AddProfilePlaceholder()
-            }
-        }
-    }
-}
-
-@Composable
-fun ProfileLoadingScreen(profile: Profile) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ProfileAvatar(profile = profile, size = 104.dp)
-            Spacer(Modifier.height(26.dp))
-            CircularProgressIndicator(
-                modifier = Modifier.size(34.dp),
-                color = NetflixRed,
-                trackColor = Color(0xFF333333),
-                strokeWidth = 3.dp
+        if (selectionError) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = "Unable to select this profile. Try again.",
+                color = Color(0xFFFF6B72),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
             )
         }
     }
 }
 
 @Composable
-fun ProfileAvatar(
-    profile: Profile,
-    size: Dp,
-    modifier: Modifier = Modifier
-) {
+fun ProfileLoadingScreen(profile: Profile) {
+    val transition = rememberInfiniteTransition(label = "profile-loading")
+    val arcRotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_200, easing = LinearEasing)
+        ),
+        label = "profile-loading-arc"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { change -> change.consume() }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(142.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeWidth = 3.dp.toPx()
+                drawArc(
+                    color = NetflixRed,
+                    startAngle = arcRotation,
+                    sweepAngle = 112f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        strokeWidth / 2f,
+                        strokeWidth / 2f
+                    ),
+                    size = androidx.compose.ui.geometry.Size(
+                        width = size.width - strokeWidth,
+                        height = size.height - strokeWidth
+                    ),
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+            }
+            ProfileAvatar(profile = profile, size = 104.dp)
+        }
+    }
+}
+
+@Composable
+fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(size)
@@ -155,18 +197,26 @@ private fun ProfileTile(profile: Profile, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AddProfilePlaceholder() {
+private fun EditProfileTile(onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(112.dp),
+        modifier = Modifier.width(112.dp).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF262626)),
+            modifier = Modifier
+                .size(88.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF262626)),
             contentAlignment = Alignment.Center
         ) {
-            Text("+", color = MutedWhite, fontSize = 42.sp, fontWeight = FontWeight.Light)
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = null,
+                tint = MutedWhite,
+                modifier = Modifier.size(34.dp)
+            )
         }
         Spacer(Modifier.height(9.dp))
-        Text("Add Profile", color = MutedWhite, fontSize = 14.sp)
+        Text("Edit", color = MutedWhite, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
