@@ -8,9 +8,43 @@ db.executescript(migration)
 
 # The one-time admin bootstrap state must always start in its closed-but-unclaimed state.
 bootstrap = db.execute(
-    "SELECT completed, inProgress FROM admin_bootstrap_state WHERE id = 'primary'"
+    "SELECT completed, inProgress, startedAt FROM admin_bootstrap_state WHERE id = 'primary'"
 ).fetchone()
-assert bootstrap == (0, 0), f"Unexpected bootstrap state: {bootstrap}"
+assert bootstrap == (0, 0, None), f"Unexpected bootstrap state: {bootstrap}"
+
+# Expired one-time setup claims can be recovered after a Worker interruption.
+db.execute("UPDATE admin_bootstrap_state SET inProgress = 1, startedAt = 1 WHERE id = 'primary'")
+now = 1_000_000
+reclaimed = db.execute(
+    "UPDATE admin_bootstrap_state SET inProgress = 1, startedAt = ? "
+    "WHERE id = 'primary' AND completed = 0 AND "
+    "(inProgress = 0 OR startedAt IS NULL OR startedAt < ?)",
+    (now, now - 10 * 60 * 1000),
+).rowcount
+assert reclaimed == 1, "Expired bootstrap claim was not recoverable."
+db.execute("UPDATE admin_bootstrap_state SET inProgress = 0, startedAt = NULL WHERE id = 'primary'")
+
+# Five failed authenticator checks within the attempt window trigger a lockout.
+db.execute(
+    "INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
+    ("mfa-test-user", "MFA Test", "mfa-test@example.invalid", 1, 1),
+)
+upsert = (
+    "INSERT INTO admin_mfa_attempts (userId, failedAttempts, windowStartedAt, lockedUntil) "
+    "VALUES (?, 1, ?, NULL) ON CONFLICT(userId) DO UPDATE SET "
+    "failedAttempts = CASE WHEN admin_mfa_attempts.windowStartedAt <= ? THEN 1 ELSE admin_mfa_attempts.failedAttempts + 1 END, "
+    "windowStartedAt = CASE WHEN admin_mfa_attempts.windowStartedAt <= ? THEN excluded.windowStartedAt ELSE admin_mfa_attempts.windowStartedAt END, "
+    "lockedUntil = CASE WHEN admin_mfa_attempts.windowStartedAt <= ? THEN NULL WHEN admin_mfa_attempts.failedAttempts + 1 >= 5 THEN ? ELSE admin_mfa_attempts.lockedUntil END"
+)
+for index in range(5):
+    failed_at = now + index * 1_000
+    reset_before = failed_at - 15 * 60 * 1000
+    db.execute(upsert, ("mfa-test-user", failed_at, reset_before, reset_before, reset_before, failed_at + 15 * 60 * 1000))
+attempt_state = db.execute(
+    "SELECT failedAttempts, lockedUntil FROM admin_mfa_attempts WHERE userId = ?",
+    ("mfa-test-user",),
+).fetchone()
+assert attempt_state[0] == 5 and attempt_state[1] > now, f"MFA lockout did not trigger: {attempt_state}"
 
 # A single account can have no more than five profiles.
 db.execute(

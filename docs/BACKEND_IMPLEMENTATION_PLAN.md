@@ -1,58 +1,63 @@
 # Backend implementation plan and delivery record
 
-Implementation branch: `backend/cloudflare-foundation`. This work is intentionally not merged into `main`.
+Implementation branch: `backend/cloudflare-foundation`. This is a standalone feature branch; it has not been merged to `main`.
 
-## Decisions
+## Product and technical decisions
 
-- Android remains a native Kotlin/Compose client.
-- Mandatory sign-in; no guest access.
-- Email/password and Google sign-in.
-- Roles are server-owned: public registration always creates `user`; admin assignment is restricted to one-time bootstrap.
-- Up to five profiles per account; watchlists are isolated by profile.
-- Cloudflare Workers, Hono, TypeScript and D1.
-- Better Auth is the account/session layer with bearer sessions and TOTP + backup codes.
-- TMDB Read Access Token exists only as a Cloudflare Worker Secret. Android calls the application API; TMDB image CDN URLs are loaded directly by Android.
-- No general custom rate limit for routine catalogue browsing. Authentication protections still apply.
+- Native Android Kotlin + Jetpack Compose remains the client.
+- Sign-in is mandatory. No guest access.
+- Email/password and Google identity.
+- Public registration always receives the server-owned `user` role. The `admin` role is provisioned once through a protected setup flow.
+- Up to five profiles per account; profile-specific watchlists.
+- Cloudflare Workers + Hono + TypeScript + D1.
+- Better Auth for identity, bearer sessions, Google sign-in, TOTP and backup codes.
+- TMDB v4 Read Access Token exists only as a Cloudflare Worker Secret.
+- Android → Worker API → TMDB; TMDB artwork is loaded directly from the image CDN.
+- Room is a cache, not the source of truth for server-owned data.
+- No custom rate limit for routine browsing; admin MFA receives a separate account-scoped failed-attempt lockout.
 
 ## Ten implementation slices
 
-| Slice | Scope | Delivery status |
+| Slice | Scope | Status |
 |---|---|---|
-| 1 | Worker scaffold, Hono routing, CORS, request IDs and safe error handling | Implemented; Wrangler dry-run and CI passed |
-| 2 | Better Auth, D1 core schema, email/password, Google OAuth, bearer sessions and TOTP | Configuration + migration implemented; live auth verification pending |
-| 3 | Server-side TMDB token, restricted v3 paths and edge caching | Implemented and unit-tested; live replacement-token check pending |
-| 4 | Catalog, browse, search, genre, details, recommendation fallback and season API | Routes implemented; live TMDB DTO/integration test pending |
-| 5 | Account-owned profiles and five-profile limit | Routes + schema implemented; D1 integration tests pending |
-| 6 | Profile-scoped watchlist CRUD and ownership checks | Routes + schema added; integration tests pending |
-| 7 | Cloud-synced account preferences | Routes + schema added; integration tests pending |
-| 8 | One-time admin bootstrap, MFA-gated admin API, moderation, audit and health | API implemented with explicit session step-up and account-scoped lockout; live MFA proof and dashboard UI pending |
-| 9 | CI and GitHub Actions deployment with D1 provisioning/migrations | CI includes TypeScript, unit tests, SQLite schema invariant checks, and Wrangler dry-run; production secrets and deploy pending |
-| 10 | API, deployment and security documentation | Documentation implemented and reviewed; operational handoff pending |
+| 1 | Worker scaffold, Hono routing, CORS, request IDs, health and safe errors | Implemented; Wrangler bundle dry-run passed on an earlier revision |
+| 2 | Better Auth, D1 auth schema, email/password, Google OAuth, bearer sessions and TOTP | Implementation and schema added; live auth/D1 integration still required |
+| 3 | Server-only TMDB proxy, restricted upstream paths, safe errors and edge caching | Implemented; tests cover Bearer header use, missing/rejected credential and absence from URL |
+| 4 | Home, collections, trending, browse filters, keywords, search, genres, details, recommendations and seasons | Implemented; live TMDB contract tests still required |
+| 5 | Account-owned profiles and five-profile cap | Implemented; SQLite schema invariants added to CI |
+| 6 | Profile-scoped watchlist CRUD and ownership enforcement | Implemented; two-account integration tests still required |
+| 7 | Cloud-synced account preferences | Implemented; live integration tests still required |
+| 8 | One-time admin bootstrap, MFA step-up/lockout, moderation, audit and system health | API implemented; live D1/Better Auth proof and dashboard UI still outstanding |
+| 9 | Backend CI and GitHub Actions deployment with D1 provisioning | Workflow added; secrets and production deployment are not verified |
+| 10 | API, deployment, security and Android integration documentation | Updated to Worker-backed architecture and current routes |
 
-## Review findings and known follow-ups
+## Review findings and remaining work
 
-1. Earlier Backend CI passed at commit 50382f4d7a8320477f0ffd4a7fbe7187d3c2cc0e: TypeScript, unit tests and Wrangler deploy dry-run. The current review commit adds token transport tests, SQLite migration invariant checks, cache failure fallback, and MFA lockout; its CI run is the new acceptance gate.
-2. Admin endpoints require server-side role `admin`, TOTP enabled, explicit TOTP/backup-code step-up bound to the current session for eight hours, and an account-wide lockout after five failed valid-format MFA attempts in 15 minutes. Live D1/Better Auth verification is still required.
-3. Email verification and password-reset delivery are not yet configured; they need a verified transactional email sender and domain.
-4. Google sign-in is conditionally enabled when the Web OAuth client ID and client secret are configured. Native Android ID-token sign-in must use the Better Auth-supported ID-token flow with the Web OAuth client ID as audience; do not assume the ordinary browser redirect flow is sufficient.
-5. Cloudflare account resources can be provisioned by GitHub Actions only when repository secret `CLOUDFLARE_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` exist. The integration does not expose secret values.
-6. A previously disclosed TMDB token is compromised. Revoke it at TMDB and store its replacement as the Worker Secret `TMDB_READ_ACCESS_TOKEN`.
-7. The Worker is named `netflix` to match the Cloudflare dashboard setup. Wrangler configuration remains at repository root to match the current Cloudflare build root.
-8. The admin dashboard is a separate web client and is not included in this Worker branch. The API intentionally has no impersonation or self-promotion endpoint.
-9. The worker uses Cloudflare Cache API for TMDB metadata only. It does not cache authenticated profile/watchlist/settings data.
-10. Cloudflare's account-level `workers.dev` subdomain setting cannot be toggled by a repository workflow; enable it in Workers & Pages if it is not already active.
+1. CI runs Wrangler type generation, TypeScript checking, Vitest, Python/SQLite migration invariant checks and Wrangler deploy dry-run. A prior revision passed; all final review changes require the newest branch CI run to pass before merge.
+2. Better Auth/D1 needs live tests for registration, login, Google ID-token exchange, session revocation, TOTP setup and step-up verification.
+3. Email verification and password-reset delivery are not enabled because no verified transactional sender/domain has been configured.
+4. Google ID-token configuration accepts Web and Android client IDs. Validate web OAuth callback and Android Credential Manager exchange in a real app.
+5. GitHub Actions needs secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BETTER_AUTH_SECRET`, `TMDB_READ_ACCESS_TOKEN`, `GOOGLE_CLIENT_SECRET`, `ADMIN_BOOTSTRAP_SECRET`, plus variables `GOOGLE_WEB_CLIENT_ID` and `GOOGLE_ANDROID_CLIENT_ID`. Source-control tools cannot inspect secret values.
+6. The previously disclosed TMDB token is compromised. Revoke it, issue a replacement and store only that value in GitHub Actions secret `TMDB_READ_ACCESS_TOKEN`.
+7. Worker name `netflix` and Wrangler config location at repo root match the existing Cloudflare project/build root.
+8. The separate admin dashboard is not included. There is no impersonation or user self-promotion.
+9. Only public TMDB metadata is cached. Cache failures fall back to TMDB. Observe actual cache performance after deployment.
+10. The `workers.dev` account subdomain must be enabled in Cloudflare if not already active; repository code cannot change this account-level setting.
+11. Production deploy is guarded to `main`; feature branches and pull requests validate only. This preserves the explicit no-merge instruction.
+12. Disable Cloudflare's competing native Git deployment only after GitHub Actions deployment has been proven.
+13. Email delivery, live D1 verification, native Android auth, admin dashboard UI and Android Room/DataStore repository integration remain outstanding.
 
 ## Acceptance checklist
 
-- [ ] Current review commit passes backend CI (TypeScript, unit tests, SQLite schema invariants, Wrangler dry-run).
-- [ ] D1 is created and the migration applies remotely.
-- [ ] Worker deployment completes to `netflix`.
-- [ ] `/healthz` responds successfully.
-- [ ] A newly rotated TMDB token validates through authenticated `/api/v1/status/tmdb`.
-- [ ] Email/password registration and login are proven end-to-end.
-- [ ] Google browser OAuth and native ID-token sign-in are proven end-to-end.
-- [ ] Admin bootstrap succeeds once only; repeat attempt is rejected.
-- [ ] Admin TOTP step-up and five-attempt lockout are verified live; non-verified sessions are denied all admin routes.
-- [ ] Five-profile maximum and cross-profile watchlist isolation are verified using two accounts.
-- [ ] Android Room/DataStore repositories integrate with this API contract.
-- [ ] Separate admin web dashboard is implemented and verified.
+- [ ] Latest backend CI passes after all current changes.
+- [x] Earlier Wrangler bundle dry-run passed on the backend foundation.
+- [ ] D1 `netflix-db` is provisioned and migrations apply remotely.
+- [ ] Worker `netflix` is deployed and `/healthz` responds.
+- [ ] Newly rotated TMDB token passes authenticated `/api/v1/status/tmdb`.
+- [ ] Email/password and Google login are verified end-to-end.
+- [ ] Admin bootstrap succeeds once; stale claims can be retried and a second bootstrap is rejected.
+- [ ] TOTP step-up, eight-hour session marker and five-attempt lockout are verified live.
+- [ ] Five-profile cap, profile ownership and per-profile watchlist isolation pass two-account tests.
+- [ ] Email verification and password recovery work through a configured sender.
+- [ ] Android repositories use the Worker API and Keystore-backed sessions.
+- [ ] Separate admin dashboard is implemented and verified.

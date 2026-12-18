@@ -1,62 +1,70 @@
-# Backend API v1 contract
+# Backend API v1
 
-Base URL: deployed Worker origin.
+Base URL: the deployed `netflix` Worker origin. Unless listed under public/auth setup below, every `/api/v1/*` route requires a Better Auth session via cookie or `Authorization: Bearer <session-token>`.
 
-All `/api/v1/*` routes require a Better Auth session, sent by secure cookie or `Authorization: Bearer <session-token>`, except one-time `POST /api/v1/admin/bootstrap`. Auth handlers are under `/api/auth/*`; public health is `GET /healthz`.
+## Public and auth routes
 
-## Authentication
+- `GET /healthz` — Worker health only; does not prove D1 or TMDB health.
+- `/api/auth/*` — Better Auth email/password, Google, sessions and two-factor handlers.
+- `POST /api/v1/admin/bootstrap` — one-time initial administrator setup; the sole unauthenticated route under `/api/v1`. Requires `x-admin-bootstrap-secret`. The D1 state allows one successful setup; an interrupted setup claim expires after ten minutes.
+- `GET /api/v1/status` — authenticated session status.
+- `GET /api/v1/status/tmdb` — authenticated TMDB credential check against `/configuration`.
 
-- Email/password registration and sign-in are provided by Better Auth.
-- Google OAuth is enabled when the Web OAuth client ID and client secret are configured. The provider accepts ID tokens from both the configured Web and Android client IDs.
-- Native Android uses Credential Manager to obtain a Google ID token and sends it through Better Auth's documented `signIn.social({ provider: "google", idToken: { token, accessToken } })` flow.
-- Bearer sessions use Better Auth's bearer plugin. Store Android session tokens encrypted with Android Keystore.
-- TOTP and backup codes are provided by Better Auth two-factor.
-- Public registration cannot set a role. Admin role assignment is restricted to the one-time bootstrap endpoint.
-- Email verification and password-reset delivery are not yet configured.
-
-## Catalogue
+## Catalogue and search
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/status` | Authenticated API status |
-| GET | `/api/v1/status/tmdb` | Test server-side TMDB credential against `/configuration` |
-| GET | `/api/v1/catalog/home` | Hero and initial trending/popular rows |
-| GET | `/api/v1/catalog/browse?type=movie\|tv&page=1&genreId=<id>` | Discover/browse |
-| GET | `/api/v1/catalog/holidays?page=1` | Resolve Christmas keyword and discover movie/TV results |
+| GET | `/api/v1/catalog/home` | Home hero and weekly trending/popular rows |
+| GET | `/api/v1/catalog/recommended` | Daily trending mixed media; people filtered out |
+| GET | `/api/v1/catalog/collections/movie` | Trending hero, popular movies and now-playing shelf |
+| GET | `/api/v1/catalog/collections/tv` | Popular hero, trending TV and airing-today shelf |
+| GET | `/api/v1/catalog/browse?type=movie\|tv&page=1&...` | Discover with validated filters |
+| GET | `/api/v1/catalog/keywords?query=...&page=1` | TMDB keyword search |
+| GET | `/api/v1/catalog/holidays?page=1` | Christmas movie and TV discovery |
 | GET | `/api/v1/search?query=...&page=1` | Multi-search with people filtered out |
-| GET | `/api/v1/genres/movie\|tv` | Genre list |
+| GET | `/api/v1/genres/movie` | Movie genre list |
+| GET | `/api/v1/genres/tv` | TV genre list |
 | GET | `/api/v1/media/movie/:id` | Movie detail with credits, release dates and videos |
 | GET | `/api/v1/media/tv/:id` | TV detail with aggregate credits, ratings and videos |
-| GET | `/api/v1/media/:type/:id/recommendations?page=1` | Recommendations, falling back to similar |
-| GET | `/api/v1/media/tv/:id/seasons/:season` | TV season and episode data |
+| GET | `/api/v1/media/:type/:id/recommendations?page=1` | Recommendations, falling back to similar when empty |
+| GET | `/api/v1/media/tv/:id/seasons/:season` | TV season and episode details |
 
-Catalog calls use account language/region preferences where relevant. TMDB paths are built from fixed server-owned templates; clients cannot submit arbitrary upstream URLs. IDs, query lengths, media types and page numbers are validated. Metadata is cached with short TTLs for search and longer TTLs for stable catalog/detail resources.
+Browse filters:
+- `genreId`, `keywordId`: numeric IDs separated by comma or pipe.
+- `originCountry`: uppercase two-letter country codes.
+- `originalLanguage`: lowercase 2–3 character language code.
+- `voteAverageGte`: 0–10; `voteCountGte`: 0–1,000,000.
+- `releaseYear`: movies; `firstAirYear`: TV; each 1870–2100.
+- `dateGte`, `dateLte`: valid `YYYY-MM-DD` date range.
+- `runtimeGte`, `runtimeLte`: movie-only minutes, 1–1,000.
+- `sortBy`: media-type-specific allow-list. Unsupported or mismatched filters return a structured 400 error.
+
+Catalogue requests use the account's language and region settings. The Worker constructs fixed TMDB v3 paths; callers cannot provide upstream hosts, paths, tokens or arbitrary query strings. TMDB-shaped records are returned for details/browse/search; collection routes return an app-owned `{ hero, sections }` envelope.
 
 ## Profiles and watchlists
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/profiles` | List profiles; creates a default profile if none exist |
+| GET | `/api/v1/profiles` | List owned profiles; creates a default if none exist |
 | POST | `/api/v1/profiles` | Create profile; maximum five per account |
-| PATCH | `/api/v1/profiles/:profileId` | Update owned profile |
-| DELETE | `/api/v1/profiles/:profileId` | Delete owned profile; last profile cannot be removed |
-| GET | `/api/v1/profiles/:profileId/watchlist` | List profile watchlist |
-| POST | `/api/v1/profiles/:profileId/watchlist` | Add movie or TV media ID |
-| DELETE | `/api/v1/profiles/:profileId/watchlist/:mediaType/:tmdbId` | Remove watchlist entry |
+| PATCH | `/api/v1/profiles/:profileId` | Update an owned profile |
+| DELETE | `/api/v1/profiles/:profileId` | Delete an owned profile; last profile cannot be removed |
+| GET | `/api/v1/profiles/:profileId/watchlist` | List that profile's watchlist |
+| POST | `/api/v1/profiles/:profileId/watchlist` | Add a movie or TV TMDB ID |
+| DELETE | `/api/v1/profiles/:profileId/watchlist/:mediaType/:tmdbId` | Remove a watchlist item |
 
-Every profile ID is checked against the authenticated account. Database uniqueness prevents duplicate media entries per profile.
+Profile ownership is checked against the authenticated user. D1 uniqueness prevents duplicate items per profile. D1 is canonical; Android Room is a cache.
 
-## Preferences
+## Account preferences
 
 - `GET /api/v1/settings`
-- `PUT /api/v1/settings` with any subset of `languageTag`, `regionCode`, and `imageQuality`.
+- `PUT /api/v1/settings` with one or more of `languageTag`, `regionCode`, and `imageQuality`.
 
 ## Administrator API
 
-Every endpoint below requires server-side `role=admin`, TOTP enabled, and an eight-hour step-up verification marker for the current Better Auth session.
+Admin routes require server-side `role=admin`, TOTP enrollment and an explicit second-factor step-up marker for the current Better Auth session. The marker expires after eight hours. Five failed MFA checks within 15 minutes lock further checks for 15 minutes; this applies only to admin MFA and not ordinary browsing.
 
-- `POST /api/v1/admin/bootstrap` — one-time initial admin setup; requires `x-admin-bootstrap-secret`. No auth session is required for this endpoint; after use, remove the bootstrap secret from GitHub Actions and Cloudflare.
-- `POST /api/v1/admin/mfa/verify` — requires an admin session; body is `{"method":"totp","code":"123456"}` or `{"method":"backup","code":"BACKUP-CODE"}`. The marker expires after eight hours.
+- `POST /api/v1/admin/mfa/verify` — body `{"method":"totp","code":"123456"}` or `{"method":"backup","code":"BACKUP-CODE"}`.
 - `GET /api/v1/admin/overview`
 - `GET /api/v1/admin/users?query=&limit=&offset=`
 - `GET /api/v1/admin/users/:userId`
@@ -67,8 +75,10 @@ Every endpoint below requires server-side `role=admin`, TOTP enabled, and an eig
 - `GET /api/v1/admin/audit-logs?limit=`
 - `GET /api/v1/admin/system-health`
 
-There is deliberately no impersonation endpoint or public role-promotion operation. The admin dashboard is a separate web client and is not included in this API branch.
+Admin operations are audited. An administrator cannot suspend, delete or revoke their own account/session through these endpoints; the last administrator cannot be deleted. No impersonation or self-promotion endpoint exists. A separate admin dashboard UI is not in this branch.
 
-## Errors
+## Errors and security
 
-All failures use `{ "error": { "code": "...", "message": "..." }, "requestId": "..." }`. Stack traces, upstream response bodies and credentials are not returned.
+Errors use `{ "error": { "code": "...", "message": "..." }, "requestId": "..." }`. No stack traces, raw upstream error bodies or credentials are returned. Missing Worker TMDB secret maps to `TMDB_NOT_CONFIGURED`; a rejected one maps to `TMDB_AUTH_FAILED`.
+
+The TMDB Read Access Token is a Worker Secret and never reaches Android. Android session tokens must be stored using Keystore-backed encryption. Email verification and password-reset email delivery are not configured in this initial implementation.
