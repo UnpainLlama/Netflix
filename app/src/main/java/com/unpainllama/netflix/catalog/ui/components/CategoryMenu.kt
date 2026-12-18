@@ -1,5 +1,6 @@
 package com.unpainllama.netflix.catalog.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,7 +31,9 @@ fun CategoryMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(min = 190.dp).backgroundSurface()
+        modifier = Modifier
+            .widthIn(min = 190.dp)
+            .background(Color(0xFF242424))
     ) {
         categories.forEach { category ->
             DropdownMenuItem(
@@ -46,5 +49,3 @@ fun CategoryMenu(
         }
     }
 }
-
-private fun Modifier.backgroundSurface(): Modifier = this
