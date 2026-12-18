@@ -2,11 +2,11 @@ package com.unpainllama.netflix.catalog.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -44,13 +44,14 @@ fun CatalogHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(390.dp)
+                .aspectRatio(0.78f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xFF252525))
         ) {
-            if (item.posterUrl != null) {
+            val artworkUrl = item.backdropUrl ?: item.posterUrl
+            if (artworkUrl != null) {
                 AsyncImage(
-                    model = item.posterUrl,
+                    model = artworkUrl,
                     contentDescription = item.title,
                     modifier = Modifier.matchParentSize(),
                     contentScale = ContentScale.Crop
