@@ -77,6 +77,7 @@ export function createAuth(env: Env, requestOrigin: string) {
       bearer(),
       twoFactor({
         issuer: "Netflix",
+        allowPasswordless: true,
         backupCodeOptions: { amount: 10, length: 10 }
       })
     ],

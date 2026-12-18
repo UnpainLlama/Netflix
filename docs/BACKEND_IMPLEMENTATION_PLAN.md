@@ -10,7 +10,7 @@ Implementation branch: `backend/cloudflare-foundation`. This is a standalone fea
 - Public registration always receives the server-owned `user` role. The `admin` role is provisioned once through a protected setup flow.
 - Up to five profiles per account; profile-specific watchlists.
 - Cloudflare Workers + Hono + TypeScript + D1.
-- Better Auth for identity, bearer sessions, Google sign-in, TOTP and backup codes.
+- Better Auth for identity, bearer sessions, Google sign-in, TOTP and backup codes. Passwordless/social accounts are allowed to enrol TOTP so Google-only administrators can meet the MFA requirement.
 - TMDB v4 Read Access Token exists only as a Cloudflare Worker Secret.
 - Android → Worker API → TMDB; TMDB artwork is loaded directly from the image CDN.
 - Room is a cache, not the source of truth for server-owned data.
