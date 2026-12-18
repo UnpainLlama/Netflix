@@ -114,6 +114,14 @@ CREATE TABLE IF NOT EXISTS admin_mfa_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_admin_mfa_user_expires ON admin_mfa_sessions(userId, expiresAt);
 
+-- Account-scoped step-up lockout; this cannot be bypassed by opening a new session.
+CREATE TABLE IF NOT EXISTS admin_mfa_attempts (
+  userId TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  failedAttempts INTEGER NOT NULL DEFAULT 0,
+  windowStartedAt INTEGER NOT NULL,
+  lockedUntil INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS admin_audit_logs (
   id TEXT PRIMARY KEY NOT NULL,
   actorUserId TEXT NOT NULL,

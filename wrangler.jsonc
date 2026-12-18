@@ -3,10 +3,14 @@
   "name": "netflix",
   "main": "cloudflare/worker/src/index.ts",
   "compatibility_date": "2026-12-18",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "preview_urls": true,
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true
+  },
   "build": {
     "command": "npm install --no-audit --no-fund",
     "cwd": ".",
@@ -16,5 +20,6 @@
       "package.json",
       "wrangler.jsonc"
     ]
-  }
+  },
+  "keep_vars": false
 }

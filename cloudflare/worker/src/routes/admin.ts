@@ -18,6 +18,13 @@ function audit(
   ).bind(crypto.randomUUID(), actorUserId, action, targetUserId, JSON.stringify(metadata), Date.now());
 }
 
+async function requireTargetUser(c: Context<AppEnv>, userId: string): Promise<{ id: string; role: string }> {
+  const user = await c.env.DB.prepare("SELECT id, role FROM user WHERE id = ?")
+    .bind(userId).first<{ id: string; role: string }>();
+  if (!user) throw new HttpError(404, "USER_NOT_FOUND", "The requested user was not found.");
+  return user;
+}
+
 async function assertAdmin(c: Context<AppEnv>): Promise<Principal> {
   const principal = c.get("principal");
   if (principal.role !== "admin") {
@@ -76,6 +83,19 @@ adminRoutes.post("/admin/mfa/verify", async (c) => {
     throw new HttpError(400, "INVALID_MFA_CODE", "Enter a valid authenticator or backup code.");
   }
 
+  const now = Date.now();
+  const attempts = await c.env.DB.prepare(
+    "SELECT failedAttempts, windowStartedAt, lockedUntil FROM admin_mfa_attempts WHERE userId = ?"
+  ).bind(principal.userId).first<{ failedAttempts: number; windowStartedAt: number; lockedUntil: number | null }>();
+  if (attempts?.lockedUntil && attempts.lockedUntil > now) {
+    const retryAfter = Math.ceil((attempts.lockedUntil - now) / 1000);
+    return c.json({
+      error: { code: "ADMIN_MFA_LOCKED", message: "Administrator verification is temporarily locked. Try again after the lockout expires." },
+      requestId: c.get("requestId"),
+      retryAfterSeconds: retryAfter
+    }, 429, { "Retry-After": String(retryAfter) });
+  }
+
   const auth = createAuth(c.env, new URL(c.req.url).origin);
   try {
     if (method === "backup") {
@@ -94,6 +114,31 @@ adminRoutes.post("/admin/mfa/verify", async (c) => {
     }
   } catch (error) {
     if (error instanceof HttpError) throw error;
+
+    const failedAt = Date.now();
+    const resetBefore = failedAt - 15 * 60 * 1000;
+    const lockUntil = failedAt + 15 * 60 * 1000;
+    await c.env.DB.prepare(
+      "INSERT INTO admin_mfa_attempts (userId, failedAttempts, windowStartedAt, lockedUntil) VALUES (?, 1, ?, NULL) ON CONFLICT(userId) DO UPDATE SET failedAttempts = CASE WHEN admin_mfa_attempts.windowStartedAt <= ? THEN 1 ELSE admin_mfa_attempts.failedAttempts + 1 END, windowStartedAt = CASE WHEN admin_mfa_attempts.windowStartedAt <= ? THEN excluded.windowStartedAt ELSE admin_mfa_attempts.windowStartedAt END, lockedUntil = CASE WHEN admin_mfa_attempts.windowStartedAt <= ? THEN NULL WHEN admin_mfa_attempts.failedAttempts + 1 >= 5 THEN ? ELSE admin_mfa_attempts.lockedUntil END"
+    ).bind(principal.userId, failedAt, resetBefore, resetBefore, resetBefore, lockUntil).run();
+    const failedState = await c.env.DB.prepare(
+      "SELECT failedAttempts, lockedUntil FROM admin_mfa_attempts WHERE userId = ?"
+    ).bind(principal.userId).first<{ failedAttempts: number; lockedUntil: number | null }>();
+    const isLocked = Boolean(failedState?.lockedUntil && failedState.lockedUntil > failedAt);
+    await audit(c.env.DB, principal.userId, "admin.mfa.failed", null, {
+      method,
+      failedAttempts: failedState?.failedAttempts ?? 1,
+      locked: isLocked
+    }).run();
+
+    if (isLocked && failedState?.lockedUntil) {
+      const retryAfter = Math.ceil((failedState.lockedUntil - failedAt) / 1000);
+      return c.json({
+        error: { code: "ADMIN_MFA_LOCKED", message: "Administrator verification is temporarily locked. Try again after the lockout expires." },
+        requestId: c.get("requestId"),
+        retryAfterSeconds: retryAfter
+      }, 429, { "Retry-After": String(retryAfter) });
+    }
     return c.json({
       error: { code: "ADMIN_MFA_INVALID", message: "The authenticator code was not accepted." },
       requestId: c.get("requestId")
@@ -101,10 +146,12 @@ adminRoutes.post("/admin/mfa/verify", async (c) => {
   }
 
   const now = Date.now();
+  await c.env.DB.prepare("DELETE FROM admin_mfa_attempts WHERE userId = ?").bind(principal.userId).run();
   const expiresAt = now + 8 * 60 * 60 * 1000;
   await c.env.DB.prepare(
     "INSERT INTO admin_mfa_sessions (sessionId, userId, verifiedAt, expiresAt) VALUES (?, ?, ?, ?) ON CONFLICT(sessionId) DO UPDATE SET userId = excluded.userId, verifiedAt = excluded.verifiedAt, expiresAt = excluded.expiresAt"
   ).bind(principal.sessionId, principal.userId, now, expiresAt).run();
+  await audit(c.env.DB, principal.userId, "admin.mfa.verified", null, { expiresAt }).run();
   return c.json({ verified: true, expiresAt });
 });
 
@@ -229,6 +276,7 @@ adminRoutes.post("/admin/users/:userId/suspend", async (c) => {
   const actor = await assertAdmin(c);
   const targetId = c.req.param("userId");
   if (targetId === actor.userId) throw new HttpError(400, "CANNOT_SUSPEND_SELF", "An administrator cannot suspend their own account.");
+  await requireTargetUser(c, targetId);
 
   const body = await c.req.json().catch(() => ({})) as { reason?: unknown; expiresInSeconds?: unknown };
   const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : "Suspended by administrator";
@@ -249,6 +297,7 @@ adminRoutes.post("/admin/users/:userId/suspend", async (c) => {
 adminRoutes.post("/admin/users/:userId/restore", async (c) => {
   const actor = await assertAdmin(c);
   const targetId = c.req.param("userId");
+  await requireTargetUser(c, targetId);
   await c.env.DB.prepare(
     "UPDATE user SET banned = 0, banReason = NULL, banExpires = NULL, updatedAt = ? WHERE id = ?"
   ).bind(Date.now(), targetId).run();
@@ -259,6 +308,8 @@ adminRoutes.post("/admin/users/:userId/restore", async (c) => {
 adminRoutes.post("/admin/users/:userId/revoke-sessions", async (c) => {
   const actor = await assertAdmin(c);
   const targetId = c.req.param("userId");
+  if (targetId === actor.userId) throw new HttpError(400, "CANNOT_REVOKE_SELF", "Use sign-out to end your current administrator session.");
+  await requireTargetUser(c, targetId);
   await c.env.DB.prepare("DELETE FROM session WHERE userId = ?").bind(targetId).run();
   await audit(c.env.DB, actor.userId, "user.sessions.revoke", targetId).run();
   return c.json({ status: "revoked" });

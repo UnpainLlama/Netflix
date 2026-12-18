@@ -32,15 +32,20 @@ export async function fetchTmdbJson(
   if (!token) throw new HttpError(503, "TMDB_NOT_CONFIGURED", "The catalogue provider is not configured.");
 
   const url = buildTmdbUrl(path, params);
-  const cacheKey = new Request(`https://netflix-tmdb-cache.invalid${url.pathname}${url.search}`);
+  // Cache API keys must use the Worker zone's own hostname.
+  const cacheKey = new Request(new URL(`/__internal/cache/tmdb${url.pathname}${url.search}`, c.req.url));
   const ttl = requestedTtl ?? getCacheTtl(path);
   const cache = typeof caches !== "undefined"
     ? (caches as unknown as { default: Cache }).default
     : undefined;
 
   if (cache && ttl > 0) {
-    const cached = await cache.match(cacheKey);
-    if (cached) return (await cached.json()) as Record<string, unknown>;
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) return (await cached.json()) as Record<string, unknown>;
+    } catch {
+      // Cache API availability is optional; fetch the authoritative TMDB response.
+    }
   }
 
   const upstream = await fetch(url, {
@@ -69,7 +74,11 @@ export async function fetchTmdbJson(
         "Cache-Control": `public, max-age=0, s-maxage=${ttl}`
       }
     });
-    c.executionCtx.waitUntil(cache.put(cacheKey, cachedResponse));
+    try {
+      c.executionCtx.waitUntil(cache.put(cacheKey, cachedResponse).catch(() => undefined));
+    } catch {
+      // Cache write failures must not turn valid catalogue data into an API failure.
+    }
   }
   return payload;
 }
