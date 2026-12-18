@@ -1,0 +1,172 @@
+package com.unpainllama.netflix.navigation.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.unpainllama.netflix.profile.data.Profile
+
+private val NetflixRed = Color(0xFFE50914)
+private val ScreenBlack = Color(0xFF050505)
+private val MutedWhite = Color(0xFFB3B3B3)
+private val PlaceholderAvatar = Color(0xFF3B3B3B)
+
+@Composable
+fun ProfilePickerScreen(
+    profiles: List<Profile>,
+    onProfileSelected: (Profile) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScreenBlack)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "NETFLIX",
+            color = NetflixRed,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 2.sp
+        )
+        Spacer(Modifier.height(42.dp))
+        Text(
+            text = "Who's watching?",
+            color = Color.White,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.height(30.dp))
+
+        profiles.chunked(3).forEach { profileRow ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 26.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                profileRow.forEach { profile ->
+                    ProfileTile(profile = profile, onClick = { onProfileSelected(profile) })
+                }
+                repeat(3 - profileRow.size) {
+                    Spacer(Modifier.width(112.dp))
+                }
+            }
+        }
+
+        if (profiles.size < 5) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                AddProfilePlaceholder()
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileLoadingScreen(profile: Profile) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ProfileAvatar(profile = profile, size = 104.dp)
+            Spacer(Modifier.height(26.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(34.dp),
+                color = NetflixRed,
+                trackColor = Color(0xFF333333),
+                strokeWidth = 3.dp
+            )
+        }
+    }
+}
+
+@Composable
+fun ProfileAvatar(
+    profile: Profile,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp))
+            .background(PlaceholderAvatar),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = profile.displayName.trim().take(1).uppercase().ifBlank { "?" },
+            color = Color.White,
+            fontSize = (size.value * 0.34f).sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun ProfileTile(profile: Profile, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.width(112.dp).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        ProfileAvatar(profile = profile, size = 88.dp)
+        Spacer(Modifier.height(9.dp))
+        Text(
+            text = profile.displayName,
+            color = MutedWhite,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun AddProfilePlaceholder() {
+    Column(
+        modifier = Modifier.width(112.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF262626)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("+", color = MutedWhite, fontSize = 42.sp, fontWeight = FontWeight.Light)
+        }
+        Spacer(Modifier.height(9.dp))
+        Text("Add Profile", color = MutedWhite, fontSize = 14.sp)
+    }
+}
