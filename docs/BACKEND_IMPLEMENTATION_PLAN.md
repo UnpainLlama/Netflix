@@ -26,12 +26,12 @@ Implementation branch: `backend/cloudflare-foundation`. This work is intentional
 | 6 | Profile-scoped watchlist CRUD and ownership checks | Routes + schema added; integration tests pending |
 | 7 | Cloud-synced account preferences | Routes + schema added; integration tests pending |
 | 8 | One-time admin bootstrap, MFA-gated admin API, moderation, audit and health | API implemented with explicit session step-up and account-scoped lockout; live MFA proof and dashboard UI pending |
-| 9 | CI and GitHub Actions deployment with D1 provisioning/migrations | CI and deploy automation implemented; secrets and production deploy pending |
+| 9 | CI and GitHub Actions deployment with D1 provisioning/migrations | CI includes TypeScript, unit tests, SQLite schema invariant checks, and Wrangler dry-run; production secrets and deploy pending |
 | 10 | API, deployment and security documentation | Documentation implemented and reviewed; operational handoff pending |
 
 ## Review findings and known follow-ups
 
-1. Backend CI passed at commit 50382f4d7a8320477f0ffd4a7fbe7187d3c2cc0e: TypeScript, seven unit tests and Wrangler deploy dry-run all passed. Additional tests and review hardening in this update require another CI run.
+1. Earlier Backend CI passed at commit 50382f4d7a8320477f0ffd4a7fbe7187d3c2cc0e: TypeScript, unit tests and Wrangler deploy dry-run. The current review commit adds token transport tests, SQLite migration invariant checks, cache failure fallback, and MFA lockout; its CI run is the new acceptance gate.
 2. Admin endpoints require server-side role `admin`, TOTP enabled, explicit TOTP/backup-code step-up bound to the current session for eight hours, and an account-wide lockout after five failed valid-format MFA attempts in 15 minutes. Live D1/Better Auth verification is still required.
 3. Email verification and password-reset delivery are not yet configured; they need a verified transactional email sender and domain.
 4. Google sign-in is conditionally enabled when the Web OAuth client ID and client secret are configured. Native Android ID-token sign-in must use the Better Auth-supported ID-token flow with the Web OAuth client ID as audience; do not assume the ordinary browser redirect flow is sufficient.
@@ -44,7 +44,7 @@ Implementation branch: `backend/cloudflare-foundation`. This work is intentional
 
 ## Acceptance checklist
 
-- [x] Backend CI passed on commit `50382f4d7a8320477f0ffd4a7fbe7187d3c2cc0e`; rerun after review hardening.
+- [ ] Current review commit passes backend CI (TypeScript, unit tests, SQLite schema invariants, Wrangler dry-run).
 - [ ] D1 is created and the migration applies remotely.
 - [ ] Worker deployment completes to `netflix`.
 - [ ] `/healthz` responds successfully.
