@@ -37,6 +37,12 @@ import androidx.compose.ui.unit.sp
 import com.unpainllama.netflix.profile.data.LocalProfileRepository
 import com.unpainllama.netflix.profile.data.Profile
 import com.unpainllama.netflix.profile.data.ProfileRepository
+import com.unpainllama.netflix.core.ui.components.AppNavigationItem
+import com.unpainllama.netflix.core.ui.components.FloatingBottomNavigation
+import com.unpainllama.netflix.core.ui.components.NavigationIcon
+import com.unpainllama.netflix.core.ui.components.NetflixTopBar
+import com.unpainllama.netflix.core.ui.components.TopBarAction
+import com.unpainllama.netflix.core.ui.components.TopBarIcon
 import kotlinx.coroutines.delay
 
 private val NetflixRed = Color(0xFFE50914)
@@ -219,25 +225,24 @@ private fun ProfileLoadingScreen(profile: Profile, onFinished: () -> Unit) {
 private fun MainShell(profile: Profile, onSwitchProfile: () -> Unit) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
     Column(modifier = Modifier.fillMaxSize().background(ScreenBlack)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 18.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("N", color = NetflixRed, fontSize = 34.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.width(10.dp))
-            Text("Netflix", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(PlaceholderAvatar)
-                    .clickable(onClick = onSwitchProfile),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(profile.displayName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        }
+        NetflixTopBar(
+            title = "Netflix",
+            modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+            actions = listOf(
+                TopBarAction(
+                    id = "downloads",
+                    contentDescription = "Downloads",
+                    icon = TopBarIcon.Downloads,
+                    onClick = {}
+                ),
+                TopBarAction(
+                    id = "notifications",
+                    contentDescription = "Notifications",
+                    icon = TopBarIcon.Notifications,
+                    onClick = {}
+                )
+            )
+        )
         Box(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center
@@ -255,40 +260,34 @@ private fun MainShell(profile: Profile, onSwitchProfile: () -> Unit) {
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
                 )
-            }
-        }
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = Color(0xCC242424)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MainTab.entries.forEach { tab ->
-                    Column(
+                if (selectedTab == MainTab.MyNetflix) {
+                    Spacer(Modifier.height(18.dp))
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { selectedTab = tab }
-                            .padding(vertical = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PlaceholderAvatar)
+                            .clickable(onClick = onSwitchProfile),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = tab.label,
-                            color = if (selectedTab == tab) Color.White else MutedWhite,
-                            fontSize = 11.sp,
-                            fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal
-                        )
-                        if (selectedTab == tab) {
-                            Spacer(Modifier.height(4.dp))
-                            Box(Modifier.size(4.dp).clip(CircleShape).background(NetflixRed))
-                        }
+                        Text(profile.displayName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
+        FloatingBottomNavigation(
+            items = listOf(
+                AppNavigationItem("home", MainTab.Home.label, selectedTab == MainTab.Home, NavigationIcon.Home),
+                AppNavigationItem("search", MainTab.Search.label, selectedTab == MainTab.Search, NavigationIcon.Search),
+                AppNavigationItem("my-netflix", MainTab.MyNetflix.label, selectedTab == MainTab.MyNetflix, NavigationIcon.Profile)
+            ),
+            onItemSelected = { item ->
+                selectedTab = when (item.route) {
+                    "search" -> MainTab.Search
+                    "my-netflix" -> MainTab.MyNetflix
+                    else -> MainTab.Home
+                }
+            }
+        )
     }
 }
