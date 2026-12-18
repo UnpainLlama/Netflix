@@ -12,7 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SmartDownload
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -64,7 +64,7 @@ fun NetflixTopBar(
                 Icon(
                     imageVector = when (action.icon) {
                         TopBarIcon.Search -> Icons.Default.Search
-                        TopBarIcon.Downloads -> Icons.Default.SmartDownload
+                        TopBarIcon.Downloads -> Icons.Default.FileDownload
                         TopBarIcon.Notifications -> Icons.Default.NotificationsNone
                     },
                     contentDescription = action.contentDescription,
