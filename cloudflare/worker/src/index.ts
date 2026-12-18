@@ -14,6 +14,19 @@ const app = new Hono<AppEnv>();
 const api = new Hono<AppEnv>();
 
 app.use("*", async (c, next) => {
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "no-referrer");
+  await next();
+});
+
+app.use("/api/*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store, max-age=0");
+  c.header("Pragma", "no-cache");
+  c.header("Vary", "Authorization, Cookie, Origin");
+  await next();
+});
+
+app.use("*", async (c, next) => {
   const requestId = c.req.header("cf-ray") ?? crypto.randomUUID();
   c.set("requestId", requestId);
   const origin = c.req.header("Origin");
