@@ -7,7 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,10 +29,12 @@ import androidx.compose.ui.unit.sp
 data class AppNavigationItem(
     val route: String,
     val label: String,
-    val selected: Boolean
+    val selected: Boolean,
+    val icon: NavigationIcon
 )
 
-/** Floating navigation surface. The host owns routes and selection state. */
+enum class NavigationIcon { Home, Search, Profile }
+
 @Composable
 fun FloatingBottomNavigation(
     items: List<AppNavigationItem>,
@@ -52,6 +61,15 @@ fun FloatingBottomNavigation(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Icon(
+                        imageVector = when (item.icon) {
+                            NavigationIcon.Home -> Icons.Default.Home
+                            NavigationIcon.Search -> Icons.Default.Search
+                            NavigationIcon.Profile -> Icons.Default.Person
+                        },
+                        contentDescription = item.label,
+                        tint = if (item.selected) Color.White else Color(0xFFB3B3B3)
+                    )
                     Text(
                         text = item.label,
                         color = if (item.selected) Color.White else Color(0xFFB3B3B3),
@@ -60,10 +78,9 @@ fun FloatingBottomNavigation(
                     )
                     if (item.selected) {
                         androidx.compose.foundation.layout.Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
+                            Modifier.size(width = 14.dp, height = 3.dp)
+                                .clip(CircleShape)
                                 .background(Color(0xFFE50914))
-                                .padding(horizontal = 2.dp, vertical = 2.dp)
                         )
                     }
                 }
