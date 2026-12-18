@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Reusable state surfaces. All copy and retry behavior are supplied by callers. */
+/** Reusable state surfaces. All copy and behavior are supplied by callers. */
 @Composable
 fun ContentLoadingState(
     message: String,
@@ -73,5 +73,36 @@ fun ContentErrorState(
             textAlign = TextAlign.Center
         )
         TextButton(onClick = onRetry) { Text(retryLabel, color = Color.White) }
+    }
+}
+
+/**
+ * Distinct state for features that cannot load until TMDB credentials exist.
+ * The caller owns the wording and destination, so this shared component
+ * remains independent of navigation and credential storage.
+ */
+@Composable
+fun CredentialRequiredState(
+    title: String,
+    message: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = message,
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+        TextButton(onClick = onAction) {
+            Text(text = actionLabel, color = Color.White)
+        }
     }
 }
