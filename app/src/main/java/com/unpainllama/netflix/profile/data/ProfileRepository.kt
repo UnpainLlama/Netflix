@@ -3,6 +3,8 @@ package com.unpainllama.netflix.profile.data
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.update
 
 /**
@@ -27,7 +29,8 @@ interface ProfileRepository {
  * Temporary local source used until profile persistence/account services are connected.
  * Avatar keys intentionally resolve to neutral UI placeholders.
  */
-class LocalProfileRepository : ProfileRepository {
+@Singleton
+class LocalProfileRepository @Inject constructor() : ProfileRepository {
     private val initialProfiles = (1..5).map { index ->
         Profile(
             id = "local-profile-$index",
