@@ -304,11 +304,12 @@ Behavior:
 The UI worker uses `AppNavigator`, not raw `NavHostController`, from feature screens.
 
 Expected operations:
-- Open profile loading, complete loading, return to profile picker.
+- Open Home after profile selection and return to the profile picker for profile switching.
+- Keep profile loading as an app-root overlay while Home composes underneath it.
 - Navigate among Home/Search/My Netflix.
 - Navigate to Holidays/Shows/Movies.
 - Navigate to Settings.
-- Open movie/TV details with typed ID and originating tab.
+- Open movie/TV details with positive numeric TMDB IDs and originating tab.
 - Navigate Back.
 
 Rules:
