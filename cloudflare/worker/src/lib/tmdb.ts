@@ -34,7 +34,9 @@ export async function fetchTmdbJson(
   const url = buildTmdbUrl(path, params);
   const cacheKey = new Request(`https://netflix-tmdb-cache.invalid${url.pathname}${url.search}`);
   const ttl = requestedTtl ?? getCacheTtl(path);
-  const cache = typeof caches !== "undefined" ? caches.default : undefined;
+  const cache = typeof caches !== "undefined"
+    ? (caches as unknown as { default: Cache }).default
+    : undefined;
 
   if (cache && ttl > 0) {
     const cached = await cache.match(cacheKey);

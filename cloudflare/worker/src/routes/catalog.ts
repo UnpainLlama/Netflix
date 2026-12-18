@@ -56,7 +56,6 @@ catalogRoutes.get("/catalog/browse", async (c) => {
   if (genreId !== undefined && !/^\d{1,6}$/.test(genreId)) {
     throw new HttpError(400, "INVALID_GENRE", "The genre ID is invalid.");
   }
-
   const locale = await getUserLocale(c);
   const params = new URLSearchParams({
     page: String(page),
@@ -73,7 +72,9 @@ catalogRoutes.get("/catalog/holidays", async (c) => {
   const page = parseQueryNumber(c.req.query("page"), 1, 1, 100);
   const locale = await getUserLocale(c);
   const keywords = await fetchTmdbJson(
-    c, "/search/keyword", new URLSearchParams({ query: "christmas", page: "1" }), 86_400
+    c, "/search/keyword",
+    new URLSearchParams({ query: "christmas", page: "1", language: locale.languageTag }),
+    86_400
   );
   const firstKeyword = Array.isArray(keywords.results)
     ? keywords.results[0] as Record<string, unknown> | undefined

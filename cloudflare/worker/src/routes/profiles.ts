@@ -45,8 +45,6 @@ profileRoutes.post("/profiles", async (c) => {
   const body = parseOrThrow(profileCreateSchema, await c.req.json());
   const id = crypto.randomUUID();
   const now = Date.now();
-
-  // Count and insert in a single SQL statement so concurrent requests cannot exceed five profiles.
   const created = await c.env.DB.prepare(
     "INSERT INTO profiles (id, userId, displayName, avatarKey, isKidsProfile, createdAt, updatedAt) SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM profiles WHERE userId = ?) < 5"
   ).bind(id, userId, body.displayName, body.avatarKey ?? null, body.isKidsProfile ? 1 : 0, now, now, userId).run();
@@ -94,16 +92,14 @@ profileRoutes.patch("/profiles/:profileId", async (c) => {
 profileRoutes.delete("/profiles/:profileId", async (c) => {
   const userId = c.get("principal").userId;
   const profileId = c.req.param("profileId");
-  if (!await getOwnedProfile(c.env.DB, profileId, userId)) {
-    throw new HttpError(404, "PROFILE_NOT_FOUND", "The requested profile was not found.");
-  }
-
-  const count = await c.env.DB.prepare("SELECT COUNT(*) AS count FROM profiles WHERE userId = ?")
-    .bind(userId).first<{ count: number }>();
-  if ((count?.count ?? 0) <= 1) {
+  const deleted = await c.env.DB.prepare(
+    "DELETE FROM profiles WHERE id = ? AND userId = ? AND (SELECT COUNT(*) FROM profiles WHERE userId = ?) > 1"
+  ).bind(profileId, userId, userId).run();
+  if (deleted.meta.changes !== 1) {
+    if (!await getOwnedProfile(c.env.DB, profileId, userId)) {
+      throw new HttpError(404, "PROFILE_NOT_FOUND", "The requested profile was not found.");
+    }
     throw new HttpError(409, "LAST_PROFILE", "An account must retain at least one profile.");
   }
-
-  await c.env.DB.prepare("DELETE FROM profiles WHERE id = ? AND userId = ?").bind(profileId, userId).run();
   return c.body(null, 204);
 });

@@ -19,13 +19,15 @@ export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
     }, 401);
   }
 
-  const user = result.user as typeof result.user & {
+  // D1 may return SQLite integer booleans; normalize both representations here.
+  const user = result.user as unknown as {
+    id: string;
+    email: string;
     role?: string;
     banned?: boolean | number;
     banExpires?: number | null;
     twoFactorEnabled?: boolean | number;
   };
-
   const banned = user.banned === true || user.banned === 1;
   const banExpires = typeof user.banExpires === "number" ? user.banExpires : null;
   if (banned && (banExpires === null || banExpires > Date.now())) {
