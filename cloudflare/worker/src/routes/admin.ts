@@ -145,12 +145,12 @@ adminRoutes.post("/admin/mfa/verify", async (c) => {
     }, 401);
   }
 
-  const now = Date.now();
+  const verifiedAtNow = Date.now();
   await c.env.DB.prepare("DELETE FROM admin_mfa_attempts WHERE userId = ?").bind(principal.userId).run();
-  const expiresAt = now + 8 * 60 * 60 * 1000;
+  const expiresAt = verifiedAtNow + 8 * 60 * 60 * 1000;
   await c.env.DB.prepare(
     "INSERT INTO admin_mfa_sessions (sessionId, userId, verifiedAt, expiresAt) VALUES (?, ?, ?, ?) ON CONFLICT(sessionId) DO UPDATE SET userId = excluded.userId, verifiedAt = excluded.verifiedAt, expiresAt = excluded.expiresAt"
-  ).bind(principal.sessionId, principal.userId, now, expiresAt).run();
+  ).bind(principal.sessionId, principal.userId, verifiedAtNow, expiresAt).run();
   await audit(c.env.DB, principal.userId, "admin.mfa.verified", null, { expiresAt }).run();
   return c.json({ verified: true, expiresAt });
 });
