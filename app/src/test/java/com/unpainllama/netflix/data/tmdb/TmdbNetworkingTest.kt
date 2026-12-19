@@ -235,7 +235,8 @@ class TmdbNetworkingTest {
 
     private fun mapper() = TmdbDomainMapper(TmdbImageUrlFactory())
     private fun errorMapper() = TmdbErrorMapper()
-    private fun httpError(code: Int) = HttpException(
-        Response.error<Any>("{}".toResponseBody("application/json".toMediaType()))
-    )
+    private fun httpError(code: Int): HttpException {
+        val body = "{}".toResponseBody("application/json".toMediaType())
+        return HttpException(Response.error<Any>(code, body))
+    }
 }
