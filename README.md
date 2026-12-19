@@ -1,37 +1,65 @@
 # Netflix
 
-Native Android streaming-catalog frontend based on the supplied 49-screen reference set.
+Native Android streaming-catalog application with a Cloudflare-backed account and catalogue API.
 
-## Confirmed project decisions
+## Application
 
-- Android application name: **Netflix**
-- Package ID: `com.unpainllama.netflix`
-- Single working environment: the default `main` branch; no staging or production environments.
-- Native Kotlin + Jetpack Compose, Material 3, MVVM.
-- Responsive layouts: use window constraints and adaptive Compose sizing rather than assuming a fixed 360 dp device width.
-- Dark theme only.
-- TMDB is the only live metadata source.
-- No backend, account authentication, video playback, or embedded player.
-- Reproduce only screenshot-backed UI, plus TMDB Settings and the local database placeholder.
-- Omit content and labels TMDB cannot supply; do not fabricate metadata.
+- Android package: `com.unpainllama.netflix`
+- Native Kotlin, Jetpack Compose, Material 3, MVVM.
+- Adaptive screen layouts; dark theme.
+- TMDB is the live media metadata source.
+- Trailer links open externally; the app does not provide video playback, DRM, or streaming.
 
-## Behaviour decisions
+## Backend architecture
 
-- Category selection updates the selected chip and displays a three-column poster grid.
-- My List writes a local `WatchlistEntity`.
-- Trailer play opens the corresponding YouTube page externally; it does not play video inside the app.
-- Use `main` as the sole development environment.
+```text
+Android app
+  ├─ Better Auth session (Bearer token)
+  ├─ Retrofit → Cloudflare Worker / Hono API
+  │    ├─ Better Auth (email/password, Google, TOTP)
+  │    ├─ D1 (accounts, profiles, watchlists, preferences, audit)
+  │    └─ TMDB API (Bearer token held only as Worker Secret)
+  └─ TMDB image CDN (direct image requests)
+```
 
-## Project status
+- Cloudflare Worker name: `netflix`
+- Worker source: `cloudflare/worker/src`
+- Wrangler configuration: repository root, `wrangler.jsonc`
+- Android domain contract: [docs/DOMAIN_CONTRACTS.md](docs/DOMAIN_CONTRACTS.md)
+- API contract: [docs/BACKEND_API.md](docs/BACKEND_API.md)
+- Deployment: [docs/CLOUDFLARE_DEPLOYMENT.md](docs/CLOUDFLARE_DEPLOYMENT.md)
+- Ten-slice implementation/review record: [docs/BACKEND_IMPLEMENTATION_PLAN.md](docs/BACKEND_IMPLEMENTATION_PLAN.md)
 
-Initial repository setup. Implementation will proceed in small, buildable increments.
+## Account rules
 
-## Developer handoff
+- Sign-in is mandatory; no guest mode.
+- Email/password and Google sign-in.
+- Public signups always receive the `user` role.
+- Administrator role is assigned only through the one-time protected bootstrap.
+- Admin endpoints require explicit MFA verification for the current session.
+- Maximum five profiles per account; watchlists are profile-scoped.
+- Server-side authorization is authoritative. Android-local Room data is a cache, not an authorization source.
 
-Implementation contracts for parallel UI and Android data-layer work are maintained in [docs/](docs/README.md):
+## Security
 
-- [Screen specification](docs/SCREEN_SPECIFICATION.md)
-- [TMDB API contract](docs/TMDB_API_CONTRACT.md)
-- [UI/data integration contract](docs/UI_DATA_INTEGRATION.md)
+- Never put a TMDB token or Cloudflare API token in source, BuildConfig, Android resources, or chat.
+- `TMDB_READ_ACCESS_TOKEN`, `BETTER_AUTH_SECRET`, and OAuth secrets are Cloudflare Worker secrets uploaded by the GitHub deployment workflow from GitHub Actions secrets.
+- Cloudflare account credentials belong in GitHub Actions secrets, not tracked files.
+- The TMDB Read Access Token previously shared outside its secret store must be revoked and replaced before live catalogue validation.
+- `.dev.vars` is local-only and ignored by Git.
 
-These documents define the screen inventory, interactions, TMDB endpoint mapping, shared domain/repository contracts, error states, persistence rules and workstream ownership.
+## Development and verification
+
+Backend scripts:
+
+- `npm install`
+- `npm run backend:check`
+- `npm run backend:dev`
+
+Android CI continues to build, lint and run unit tests. Backend CI type-checks the Worker and runs unit tests on the backend branch and pull requests.
+
+## Workstream status
+
+The Cloudflare backend foundation is being developed on `backend/cloudflare-foundation`. It is intentionally separate from `main` and has not been merged. Live D1 provisioning and Worker deployment require the GitHub Actions credentials documented in [Cloudflare deployment](docs/CLOUDFLARE_DEPLOYMENT.md).
+
+The original screen specification remains the UI reference. The old direct-to-TMDB data contract is now a legacy mapping reference; the Worker API is the current network boundary.

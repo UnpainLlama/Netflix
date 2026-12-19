@@ -1,0 +1,9 @@
+# Local-only placeholder. Copy to .dev.vars and set values locally.
+BETTER_AUTH_SECRET=generate-a-random-secret-locally
+BETTER_AUTH_URL=http://localhost:8787
+TMDB_READ_ACCESS_TOKEN=
+GOOGLE_WEB_CLIENT_ID=
+GOOGLE_ANDROID_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+ADMIN_BOOTSTRAP_SECRET=
+ALLOWED_ORIGINS=http://localhost:3000
