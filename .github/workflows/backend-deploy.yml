@@ -76,3 +76,21 @@ jobs:
             GOOGLE_WEB_CLIENT_ID
             GOOGLE_ANDROID_CLIENT_ID
             ALLOWED_ORIGINS
+      - name: Smoke-test production API
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${BETTER_AUTH_URL%/}"
+          test -n "$base_url" || { echo "::error::BETTER_AUTH_URL must be set for production smoke tests."; exit 1; }
+
+          health="$(curl --silent --show-error --fail "$base_url/healthz")"
+          node -e 'const value = JSON.parse(process.argv[1]); if (value.status !== "ok" || value.service !== "netflix-api") process.exit(1);' "$health"
+          echo "Worker health endpoint: OK"
+
+          auth_session_status="$(curl --silent --show-error --output /tmp/auth-session.json --write-out '%{http_code}' "$base_url/api/auth/get-session")"
+          test "$auth_session_status" = "200" || { echo "::error::Better Auth session endpoint returned HTTP $auth_session_status."; cat /tmp/auth-session.json; exit 1; }
+          echo "Better Auth session endpoint: OK"
+
+          protected_status="$(curl --silent --show-error --output /tmp/protected-status.json --write-out '%{http_code}' "$base_url/api/v1/status")"
+          test "$protected_status" = "401" || { echo "::error::Unauthenticated API status endpoint returned HTTP $protected_status; expected 401."; cat /tmp/protected-status.json; exit 1; }
+          echo "Protected API route rejects unauthenticated requests: OK"
