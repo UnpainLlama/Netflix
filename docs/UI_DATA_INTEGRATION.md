@@ -1,231 +1,163 @@
-# UI / data-layer integration contract
+# Android UI and data integration contract
 
-This is the contract between the Compose UI workstream and the Android data-layer workstream. Its purpose is to let both workers build independently without exposing Retrofit/Room implementation details to feature UI or forcing the data worker to depend on Compose.
+The canonical Kotlin models, repository interfaces, typed catalog queries and shared result states are defined in [Domain contracts](DOMAIN_CONTRACTS.md). That document is the source of truth for Android domain declarations.
 
-## 1. Ownership boundary
+The latest domain constraints are defined in [Domain contracts](DOMAIN_CONTRACTS.md): `MediaId.requireType`, `CatalogMediaScope` (Movie/Tv/All), `CatalogFilter.Certification`, typed `BrowseCatalog` validation, `CatalogSection.titleKey`, and `WatchlistRepository.add(MediaSummary)`. These declarations are canonical; this document describes their Android/Worker integration behavior.
 
-### UI worker owns
-- Compose screen implementations and reusable components.
-- Feature-level ViewModels and presentation state.
-- Navigation call sites using `AppNavigator`.
-- Screen-specific formatting and layout only.
-- Loading, content, empty, error and credential-required rendering.
-- UI tests and screenshot QA.
 
-### Data-layer worker owns
-- TMDB Retrofit services, DTOs and DTO-to-domain mapping.
-- OkHttp, authentication, credential encryption/provider.
-- Domain repository implementations and use cases.
-- Room entities, DAOs, migrations and database.
-- DataStore settings and encrypted credential metadata.
-- Paging sources for Search and More Like This.
-- Network/cache policies and repository tests.
+## Ownership boundaries
 
-### Shared boundary
-- Domain models and repository interfaces in `domain/`.
-- Public repository result/error types.
-- Navigation routes and public navigation methods.
-- Settings/profile/watchlist contracts.
-- This document and the screen/API specifications.
+| Layer | Responsibility |
+|---|---|
+| Compose UI | Screens, visual components, navigation, presentation state and user interactions |
+| ViewModels | Screen state, one-off effects, loading/error transitions and coordinating repositories |
+| Domain | Stable media, account, profile, watchlist and preference models |
+| Data repositories | Source-of-truth coordination, mapping, paging, local cache and sync |
+| Worker API client | Retrofit requests to the Cloudflare Worker; Better Auth bearer session injection |
+| Local persistence | Room cache for media/account data; DataStore for non-secret client preferences |
+| Cloudflare Worker | Authentication enforcement, TMDB API access, profiles, watchlists, synced preferences and admin authorization |
+| D1 | Canonical account, profile, watchlist, preference and audit data |
 
-Never import TMDB DTOs, Retrofit services, Room entities or DAOs into Compose feature UI.
+The Android client never stores or sends the TMDB Read Access Token. The token is a Cloudflare Worker Secret. Android calls the Worker using an authenticated Better Auth session. TMDB images can be fetched directly from the image CDN using image paths returned by the Worker.
 
-## 2. Suggested package ownership
+## Source-of-truth rules
 
-```
-com.unpainllama.netflix
-  core/
-    ui/
-      components/          # shared Compose components
-      state/               # shared UI state rendering
-    network/               # data worker: Retrofit/OkHttp
-    security/              # data worker: Keystore credential encryption
-    database/              # data worker: Room
-    settings/              # data worker: DataStore settings
-  domain/
-    model/                 # shared domain models
-    repository/            # shared repository interfaces
-    result/                # shared result/error types
-    catalog/               # RowCatalog and category query definitions
-  navigation/
-    AppRoutes.kt
-    AppNavigator.kt
-    graph/                 # feature graph builders
-  feature/
-    home/
-      ui/                  # UI worker
-      data/                # data worker only if feature-specific mapping is necessary
-    browse/
-      ui/
-    holidays/
-      ui/
-    details/
-      movie/ui/
-      tv/ui/
-    search/
-      ui/
-    mynetflix/
-      ui/
-    profile/
-      ui/
-    settings/
-      ui/
+- D1 is canonical for users, roles, profile records, profile watchlists, and account-synced language/region/image quality.
+- Room may cache those records for fast startup/offline presentation but must reconcile changes with the Worker. A Room row is not proof of ownership or authorization.
+- DataStore may keep local-only settings such as theme, UI onboarding completion and the last selected profile ID. Do not store bearer session tokens in plain DataStore.
+- Store the Better Auth bearer session token using Android Keystore-backed encryption. Clear it on sign-out and when the session is invalidated.
+- Roles are server-owned. A client-side admin flag only changes presentation; every admin operation is enforced by the Worker.
+- Profile selection is local presentation state. The selected profile ID is sent with profile-scoped watchlist operations; it does not alter account authorization.
+
+## Recommended Android modules/packages
+
+```text
+core/
+  network/        Retrofit, OkHttp, auth header interceptor, API error decoder
+  security/       Keystore-backed token encryption and secure session storage
+  database/       Room database, DAOs and cache entities
+  preferences/    DataStore for non-secret local preferences
+  model/          Shared domain models
+auth/
+  data/           Better Auth API models and AuthRepositoryImpl
+  domain/         AuthRepository and AuthSession
+  ui/             Login, signup, Google sign-in, password recovery and MFA flows
+catalog/
+  data/           Worker API DTOs, mappers, paging sources and repository
+  domain/         CatalogRepository and media domain models
+profile/
+  data/           Worker profile API and local cache
+  domain/         ProfileRepository
+watchlist/
+  data/           Worker watchlist API and Room cache
+  domain/         WatchlistRepository
+settings/
+  data/           Worker-synced account preferences + local preferences
+  domain/         SettingsRepository
 ```
 
-Current repository package names may be migrated incrementally; avoid broad unrelated renames while adding features.
+## Repository contracts
 
-## 3. Shared domain model contract
-
-The canonical Kotlin declarations are implemented in `domain/model/`:
-
-- `MediaId(value: Long, type: MediaType)` binds numeric TMDB identity to Movie or Tv, rejects non-positive IDs and provides `requireType` for endpoint preconditions.
-- `CatalogQuery` uses Movie/Tv/All scopes so mixed trending feeds are representable without losing the media type of individual results.
-- `MediaSummary` is the shared list/search/recommendation/watchlist item. Optional TMDB values remain nullable.
-- `Genre`, `CastMember`, `VideoTrailer`, `MovieDetails`, `TvDetails`, `SeasonSummary` and `Episode` are normalized domain records.
-- `Profile` is the shared local profile model.
-- `AppSettings`, `ImageQuality`, credential status/input/result and `DatabaseStatus` describe settings behavior without exposing persistence details.
-
-Use `MediaSummary` in repositories and feature ViewModels. The existing `catalog.model.CatalogTitle` is only a presentation projection for the current poster/hero composables; convert with `CatalogTitle.from(summary)` at that UI boundary. Its ID is a Long and its MediaType is an alias to the domain enum.
-
-Never add Compose types, Retrofit annotations, Room annotations/entities or DataStore keys to domain models. Keep dates parseable and preserve nulls from TMDB rather than manufacturing labels or metadata.
-
-See [Domain contracts](DOMAIN_CONTRACTS.md) for constructor invariants and the complete source-of-truth package layout.
-
-## 4. Repository interfaces
-
-The canonical interfaces are implemented in `domain/repository/`:
-
-- `CatalogRepository` owns Home, Shows, Movies, Holidays, row-on-demand, Search, More Like This, details, seasons/episodes, recommended titles and genre retrieval.
-- `BrowseCatalog` declares its media type; all items and any hero must match it. `CatalogSection.titleKey` is resolved to approved screenshot text by UI. Browse selection uses typed `BrowseCategory`, not category strings or TMDB IDs supplied by UI.
-- `ProfileRepository` exposes `StateFlow<List<Profile>>`, selected profile ID and suspendable selection. The old `profile.data.Profile` / `ProfileRepository` names are temporary type aliases only.
-- `WatchlistRepository` is the local Room-backed My List contract and uses typed `MediaId`. Add takes a `MediaSummary` snapshot so Room can render saved titles offline without relying on a TMDB lookup.
-- `SettingsRepository` owns observable app preferences, credential tests/status/save/clear, cache clearing and database status. It never exposes stored credential values through a Flow.
-
-Catalog filters are defined by `domain/catalog/CatalogQuery.kt`. They express genre, keyword, language, country, quality, freshness, runtime and year intent without exposing TMDB query syntax. Keyword text must be resolved through TMDB `/search/keyword`; never invent keyword IDs. The data worker maps `BrowseCategory` values to TMDB genre/country/language/keyword combinations.
-
-`RowCatalog` contains stable row IDs and query recipes. Its `titleKey` values are resource keys, not final visible copy; UI must map them to screenshot-approved labels. Optional rows must be omitted when their keyword cannot be resolved or they return no meaningful results.
-
-Home startup and lazy loading are separated: `getHomeCatalog()` returns the hero and initial section(s) needed for the first render; `getHomeSection(sectionId)` loads later rows as they approach the viewport. Only Search and More Like This use Paging 3. Do not add paging to Home/browse rows.
-
-The data worker owns all repository implementations and the mapping from TMDB/Room/DataStore into these types. The UI worker consumes only domain interfaces from ViewModels.
-
-## 5. Result, errors and screen-state contract
-
-Use stable typed failures. Do not pass raw exceptions to Compose.
+The exact Kotlin names may follow the existing package conventions, but behavior should match these contracts:
 
 ```kotlin
-sealed interface AppDataError {
-    data object CredentialRequired : AppDataError
-    data object Unauthorized : AppDataError
-    data object Forbidden : AppDataError
-    data object NotFound : AppDataError
-    data class RateLimited(val retryAfterSeconds: Long?) : AppDataError
-    data object NetworkUnavailable : AppDataError
-    data object RemoteUnavailable : AppDataError
-    data object InvalidResponse : AppDataError
-    data class Unexpected(val code: String?) : AppDataError
+interface AuthRepository {
+    val session: StateFlow<AuthSession?>
+    suspend fun restoreSession(): Result<AuthSession?>
+    suspend fun register(email: String, password: String, name: String): Result<Unit>
+    suspend fun signIn(email: String, password: String): Result<AuthSession>
+    suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession>
+    suspend fun signOut(): Result<Unit>
 }
 
-sealed interface UiLoadState<out T> {
-    data object Loading : UiLoadState<Nothing>
-    data class Content<T>(val value: T) : UiLoadState<T>
-    data object Empty : UiLoadState<Nothing>
-    data class CredentialRequired(val message: String) : UiLoadState<Nothing>
-    data class Error(
-        val message: String,
-        val retryable: Boolean,
-        val cause: AppDataError
-    ) : UiLoadState<Nothing>
+interface CatalogRepository {
+    fun observeHome(): Flow<HomeCatalog>
+    fun browse(query: BrowseQuery): Flow<PagingData<MediaSummary>>
+    fun search(query: String): Flow<PagingData<MediaSummary>>
+    suspend fun getMedia(type: MediaType, id: Long): Result<MediaDetails>
+    suspend fun getRecommendations(type: MediaType, id: Long, page: Int): Result<PagingData<MediaSummary>>
+    suspend fun getSeason(seriesId: Long, seasonNumber: Int): Result<SeasonDetails>
+}
+
+interface ProfileRepository {
+    val profiles: StateFlow<List<Profile>>
+    suspend fun refresh(): Result<List<Profile>>
+    suspend fun create(profile: ProfileDraft): Result<Profile>
+    suspend fun update(profileId: String, changes: ProfileChanges): Result<Profile>
+    suspend fun delete(profileId: String): Result<Unit>
+}
+
+interface WatchlistRepository {
+    fun observe(profileId: String): Flow<List<WatchlistItem>>
+    suspend fun refresh(profileId: String): Result<Unit>
+    suspend fun add(profileId: String, media: MediaKey): Result<Unit>
+    suspend fun remove(profileId: String, media: MediaKey): Result<Unit>
+}
+
+interface SettingsRepository {
+    val preferences: StateFlow<AccountPreferences>
+    suspend fun refresh(): Result<AccountPreferences>
+    suspend fun update(changes: AccountPreferenceChanges): Result<AccountPreferences>
 }
 ```
 
-Behavior:
-- Missing/invalid credential is not an empty result.
-- Network failure is not an empty result.
-- Empty is only used after a successful response with no usable items.
-- Error messages are user-safe. Logging details remain redacted.
-- Each content ViewModel exposes one immutable StateFlow for the screen state plus explicit UI events where needed.
-- UI calls retry through the ViewModel; it does not reconstruct Retrofit calls.
+The current profile UI contract uses asynchronous profile selection. Keep network I/O off the main thread. The maximum five-profile rule is enforced by the Worker and D1, not only by client validation.
 
-## 6. Watchlist and local-only interactions
+## Worker API client
 
-- Movie and TV My List writes `WatchlistRepository` backed by Room.
-- UI observes watchlist state to render selected state consistently after navigation/relaunch.
-- Rate buttons are local pressed-state only; no account-rating endpoint.
-- Downloads, Play and TV episode actions are inert; do not create fake download records or playback state.
-- Android share sheet is launched by UI using the TMDB detail page URL supplied by the domain model.
-- Cache-clearing operations must never delete Room watchlist or profile data.
+Use one Retrofit base URL for the Worker origin. Add an OkHttp interceptor that reads the current session token from secure storage and sends:
 
-## 7. Navigation integration
+```http
+Authorization: Bearer <session-token>
+Accept: application/json
+```
 
-The UI worker uses `AppNavigator`, not raw `NavHostController`, from feature screens.
+Do not add a TMDB authorization interceptor to Android. API paths and query parameter names are defined in [Backend API v1](BACKEND_API.md). For example:
 
-Expected operations:
-- Open Home after profile selection and return to the profile picker for profile switching.
-- Keep profile loading as an app-root overlay while Home composes underneath it.
-- Navigate among Home/Search/My Netflix.
-- Navigate to Holidays/Shows/Movies.
-- Navigate to Settings.
-- Open movie/TV details with positive numeric TMDB IDs and originating tab.
-- Navigate Back.
+- Home: `GET /api/v1/catalog/home`
+- Browse: `GET /api/v1/catalog/browse?type=movie&page=1&genreId=...`
+- Collections: `GET /api/v1/catalog/collections/movie` or `tv`
+- Daily recommendations: `GET /api/v1/catalog/recommended`
+- Search: `GET /api/v1/search?query=...`
+- Details: `GET /api/v1/media/movie/:id` or `tv/:id`
+- Profile list: `GET /api/v1/profiles`
+- Watchlist: `GET /api/v1/profiles/:profileId/watchlist`
+- Settings: `GET /api/v1/settings`
 
-Rules:
-- Keep route-building/encoding in navigation package.
-- Detail routes use positive Long TMDB IDs, not arbitrary strings, and preserve the originating bottom tab.
-- Switching tabs saves/restores per-tab state.
-- More Like This navigates to another details route, with Back returning to the current details route.
-- Keep profile sheet/category/season selector as overlays rather than top-level tab destinations.
+Treat `401 UNAUTHENTICATED` as a session expiry and return the user to sign-in. Treat `403 ACCOUNT_SUSPENDED` distinctly from a generic authorization error. Parse the structured error code and request ID; do not surface raw upstream error text.
 
-## 8. Profile contract
+## Authentication flows
 
-Profile is defined once in `domain.model.Profile`. The existing `profile.data.Profile` name is a type alias for compatibility; do not create a second profile model.
+- Email/password: Better Auth registration and sign-in endpoints.
+- Google Android: Credential Manager obtains a Google ID token; exchange it using Better Auth's Google ID-token sign-in flow. Configure the Web OAuth client ID as the server token audience and register the Android package/SHA-1 in Google Cloud.
+- Bearer session: persist the returned session token using Keystore-backed encryption; attach it to Worker requests.
+- TOTP and recovery codes: use Better Auth two-factor endpoints for admin MFA enrollment and verification.
+- Sign-out: revoke the server session and remove the local encrypted token.
+- There is no guest mode.
 
-- UI receives a list and selected profile ID from `ProfileRepository`.
-- The current generic local profiles are placeholders only. Do not hardcode actual user names into UI.
-- Room-backed profile persistence replaces the in-memory implementation without changing screens.
-- Profile picker supports five supplied profile records and the Edit tile; no authentication/account backend is in scope.
-- The selected profile ID scopes local watchlist/profile interactions only if the product model requires it; clarify before adding per-profile data isolation.
+Email verification and password-reset mail delivery are not configured in the initial Worker pass. Do not present these flows as working until a verified transactional sender has been configured and tested.
 
-## 9. Integration checklist
+## Local cache and synchronization
 
-### Data-layer worker delivers
-- [ ] Domain models and interfaces agreed before feature data integration.
-- [ ] TMDB Retrofit endpoints and serializable DTOs.
-- [ ] DTO-to-domain mapping for movie, TV, search, credits, certifications, videos and episodes.
-- [ ] Secure credential provider and settings persistence.
-- [ ] Room database and WatchlistRepository.
-- [ ] Paging sources for Search and More Like This only.
-- [ ] Error mapping and network cancellation.
-- [ ] Unit tests for mapping, repository behavior, credential redaction and cache policy.
+- Cache media catalogue DTOs/domain models in Room keyed by media type, TMDB ID and locale.
+- Cache profiles/watchlists/preferences in Room keyed by authenticated user ID and profile ID where applicable; clear sensitive user-scoped caches on sign-out or account switch.
+- On startup, restore the session, fetch profiles/settings, then fetch the first catalog page. Use cached values while loading; reconcile with the Worker in the background of the normal request lifecycle.
+- Watchlist mutations are sent to the Worker and reflected optimistically in UI, with rollback on a definitive failure.
+- Paging is server-backed. Keep page keys, query parameters, locale and filters consistent when refreshing or retrying.
 
-### UI worker delivers
-- [ ] Every screen in [Screen specification](SCREEN_SPECIFICATION.md).
-- [ ] Feature ViewModels consuming shared repository interfaces.
-- [ ] Shared components and adaptive Compose layouts.
-- [ ] Distinct loading, empty, credential-required and error states.
-- [ ] Navigation/back-stack integration.
-- [ ] Compose UI and navigation tests.
-- [ ] Screenshot verification with supplied references.
+## Screen/UI interaction boundaries
 
-### Joint acceptance
-- [ ] No TMDB DTO or Room entity imported from feature UI.
-- [ ] No mock content left in production paths unless explicitly marked placeholder by requirement.
-- [ ] No credentials in source, logs or exception messages.
-- [ ] Optional data hidden rather than invented.
-- [ ] Main branch build, lint, unit tests and required UI tests pass.
-- [ ] Both workstreams agree that contract changes are documented before merging.
+- Profile selection, navigation, sheets, menu open/close and local display state remain in Android.
+- Profile CRUD, watchlist changes and account-synced preferences call the Worker API.
+- Trailer links are opened externally using supported YouTube keys. The app does not implement streaming or DRM.
+- Share actions use the Android sharesheet.
+- Local-only theme and onboarding state remain in DataStore.
+- TMDB artwork uses Coil with the TMDB image CDN; artwork must not be proxied through the Worker.
 
+## Testing requirements
 
-## 10. Profile startup and navigation readiness (Slice 4.2)
-
-The selected-profile loading surface is a root overlay, not a navigation destination. Home must become the active destination and compose underneath the overlay so its ViewModel can request the initial catalog.
-
-Sequence:
-1. The profile picker calls `ProfileViewModel.selectProfile(profileId)`.
-2. The ViewModel enters `ProfileStartupState.Loading(profileId)` immediately and starts the three-second timeout.
-3. Profile selection is persisted through the suspendable `ProfileRepository.selectProfile` contract.
-4. After persistence succeeds, a one-shot navigation event opens Home and removes the profile picker from the back stack.
-5. Home calls `markInitialCatalogReady(profileId)` only after the hero and first row are render-ready.
-6. The ViewModel ignores readiness signals for any profile other than the profile currently loading. The timeout releases the overlay even when credentials are absent or requests fail.
-
-Do not trigger readiness from the Slice 4 Home placeholder. The Home feature implementation owns the real readiness signal. If selection persistence fails, navigation remains on the picker and the picker displays a recoverable selection error.
+- Unit-test DTO-to-domain mappers, repository error mapping and paging keys.
+- Test bearer token attachment and verify no TMDB token field exists in Android configuration.
+- Test session expiry, account switching and user-cache clearing.
+- Test profile ownership, five-profile cap, profile-scoped watchlists and offline cache reconciliation.
+- Use fake Worker API responses for ViewModel/UI tests; do not call TMDB directly from Android tests.

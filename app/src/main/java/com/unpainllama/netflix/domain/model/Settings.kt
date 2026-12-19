@@ -37,8 +37,10 @@ sealed class TmdbCredentialInput protected constructor(
 
     class ReadAccessToken(value: String) : TmdbCredentialInput(value)
 
-    final override fun toString(): String =
-        "${this::class.simpleName}(value=[REDACTED])"
+    final override fun toString(): String = when (this) {
+        is ApiKey -> "ApiKey(value=[REDACTED])"
+        is ReadAccessToken -> "ReadAccessToken(value=[REDACTED])"
+    }
 
     val type: TmdbCredentialType
         get() = when (this) {
