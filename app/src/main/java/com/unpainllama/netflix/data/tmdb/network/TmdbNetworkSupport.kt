@@ -48,7 +48,9 @@ class TmdbAuthenticationInterceptor(
     internal fun applyAuthentication(request: Request): Request {
         val credential = credentialProvider.currentCredential()
         val urlBuilder = request.url.newBuilder().removeAllQueryParameters(API_KEY_PARAMETER)
-        val builder = request.newBuilder().removeHeader(AUTHORIZATION_HEADER)
+        val builder = request.newBuilder()
+            .removeHeader(AUTHORIZATION_HEADER)
+            .header(ACCEPT_HEADER, "application/json")
 
         if (credential == null) return builder.url(urlBuilder.build()).build()
 
@@ -66,6 +68,7 @@ class TmdbAuthenticationInterceptor(
     private companion object {
         const val API_KEY_PARAMETER = "api_key"
         const val AUTHORIZATION_HEADER = "Authorization"
+        const val ACCEPT_HEADER = "Accept"
     }
 }
 
