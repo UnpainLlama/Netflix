@@ -1,19 +1,35 @@
 package com.unpainllama.netflix.catalog.model
 
+import com.unpainllama.netflix.domain.model.MediaId
+import com.unpainllama.netflix.domain.model.MediaSummary
+
+/** Backwards-compatible name; MediaType is canonical in the domain package. */
+typealias MediaType = com.unpainllama.netflix.domain.model.MediaType
+
 /**
- * UI-facing catalog item. Values are supplied by the catalog repository;
- * this model deliberately contains no TMDB/network concerns.
+ * Presentation projection consumed by the existing poster/hero components.
+ * Domain and repository code must use MediaSummary instead.
  */
 data class CatalogTitle(
-    val id: Int,
+    val id: Long,
     val title: String,
     val posterUrl: String?,
     val backdropUrl: String? = null,
     val mediaType: MediaType,
     val subtitle: String? = null
-)
+) {
+    val mediaId: MediaId
+        get() = MediaId(id, mediaType)
 
-enum class MediaType {
-    Movie,
-    Tv
+    companion object {
+        fun from(summary: MediaSummary, subtitle: String? = null): CatalogTitle =
+            CatalogTitle(
+                id = summary.id.value,
+                title = summary.title,
+                posterUrl = summary.posterUrl,
+                backdropUrl = summary.backdropUrl,
+                mediaType = summary.id.type,
+                subtitle = subtitle
+            )
+    }
 }

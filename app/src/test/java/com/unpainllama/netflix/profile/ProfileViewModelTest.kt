@@ -1,7 +1,7 @@
 package com.unpainllama.netflix.profile
 
-import com.unpainllama.netflix.profile.data.Profile
-import com.unpainllama.netflix.profile.data.ProfileRepository
+import com.unpainllama.netflix.domain.model.Profile
+import com.unpainllama.netflix.domain.repository.ProfileRepository
 import com.unpainllama.netflix.profile.ui.ProfileNavigationEvent
 import com.unpainllama.netflix.profile.ui.ProfileStartupState
 import com.unpainllama.netflix.profile.ui.ProfileViewModel

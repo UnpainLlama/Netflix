@@ -2,8 +2,8 @@ package com.unpainllama.netflix.profile.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.unpainllama.netflix.profile.data.Profile
-import com.unpainllama.netflix.profile.data.ProfileRepository
+import com.unpainllama.netflix.domain.model.Profile
+import com.unpainllama.netflix.domain.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException

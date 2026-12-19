@@ -6,7 +6,8 @@ This directory is the shared contract for parallel UI and Android data-layer dev
 
 - [Screen specification](SCREEN_SPECIFICATION.md) — screens, visual hierarchy, interactions, navigation, screen states and explicit exclusions.
 - [TMDB API contract](TMDB_API_CONTRACT.md) — endpoint matrix, query behavior, response mapping, image rules, credentials, errors and cache requirements.
-- [UI/data integration contract](UI_DATA_INTEGRATION.md) — shared domain models, repository interfaces, UI-state contract, ownership boundaries and integration checklist.
+- [UI/data integration contract](UI_DATA_INTEGRATION.md) — workstream ownership, screen-state and integration behavior.
+- [Domain contracts](DOMAIN_CONTRACTS.md) — canonical Kotlin models, typed catalog queries, repository interfaces, errors and Slice 5 acceptance.
 
 ## Project-wide decisions
 

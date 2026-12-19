@@ -1,26 +1,18 @@
 package com.unpainllama.netflix.profile.data
 
+import com.unpainllama.netflix.domain.model.Profile as DomainProfile
+import com.unpainllama.netflix.domain.repository.ProfileRepository as DomainProfileRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** UI observes profile state and selects a profile through a suspendable repository operation. */
-data class Profile(
-    val id: String,
-    val displayName: String,
-    val avatarKey: String?,
-    val isKidsProfile: Boolean = false
-)
+/** Compatibility aliases; the canonical models/contracts live in domain/. */
+typealias Profile = DomainProfile
+typealias ProfileRepository = DomainProfileRepository
 
-interface ProfileRepository {
-    val profiles: StateFlow<List<Profile>>
-    val selectedProfileId: StateFlow<String?>
-    suspend fun selectProfile(profileId: String)
-}
-
-/** Temporary local source until Room-backed profile persistence is connected. */
+/** Temporary in-memory source until the Room-backed profile implementation is delivered. */
 @Singleton
 class LocalProfileRepository @Inject constructor() : ProfileRepository {
     private val initialProfiles = (1..5).map { index ->

@@ -76,181 +76,36 @@ Current repository package names may be migrated incrementally; avoid broad unre
 
 ## 3. Shared domain model contract
 
-The following is the canonical conceptual model. Kotlin names may be adapted once, but do not create parallel models for the same concept.
+The canonical Kotlin declarations are implemented in `domain/model/`:
 
-```kotlin
-enum class MediaType { Movie, Tv }
+- `MediaId(value: Long, type: MediaType)` binds numeric TMDB identity to Movie or Tv and rejects non-positive IDs.
+- `MediaSummary` is the shared list/search/recommendation/watchlist item. Optional TMDB values remain nullable.
+- `Genre`, `CastMember`, `VideoTrailer`, `MovieDetails`, `TvDetails`, `SeasonSummary` and `Episode` are normalized domain records.
+- `Profile` is the shared local profile model.
+- `AppSettings`, `ImageQuality`, credential status/input/result and `DatabaseStatus` describe settings behavior without exposing persistence details.
 
-data class MediaId(
-    val value: Long,
-    val type: MediaType
-)
+Use `MediaSummary` in repositories and feature ViewModels. The existing `catalog.model.CatalogTitle` is only a presentation projection for the current poster/hero composables; convert with `CatalogTitle.from(summary)` at that UI boundary. Its ID is a Long and its MediaType is an alias to the domain enum.
 
-data class Genre(
-    val id: Int,
-    val name: String
-)
+Never add Compose types, Retrofit annotations, Room annotations/entities or DataStore keys to domain models. Keep dates parseable and preserve nulls from TMDB rather than manufacturing labels or metadata.
 
-data class MediaSummary(
-    val id: MediaId,
-    val title: String,
-    val overview: String?,
-    val posterUrl: String?,
-    val backdropUrl: String?,
-    val releaseDate: String?,
-    val genreIds: List<Int>,
-    val voteAverage: Double?,
-    val voteCount: Int?,
-    val popularity: Double?
-)
-
-data class CatalogSection(
-    val id: String,
-    val title: String,
-    val items: List<MediaSummary>
-)
-
-data class HomeCatalog(
-    val hero: MediaSummary?,
-    val sections: List<CatalogSection>
-)
-
-data class BrowseCatalog(
-    val hero: MediaSummary?,
-    val sections: List<CatalogSection>
-)
-
-data class CastMember(
-    val id: Long,
-    val name: String,
-    val character: String?,
-    val profileUrl: String?
-)
-
-data class VideoTrailer(
-    val id: String,
-    val name: String,
-    val youtubeKey: String,
-    val isOfficial: Boolean
-) {
-    val externalUrl: String
-        get() = "https://www.youtube.com/watch?v=$youtubeKey"
-}
-
-data class MovieDetails(
-    val summary: MediaSummary,
-    val runtimeMinutes: Int?,
-    val certification: String?,
-    val cast: List<CastMember>,
-    val director: String?,
-    val recommendations: List<MediaSummary>,
-    val trailers: List<VideoTrailer>,
-    val tmdbPageUrl: String
-)
-
-data class TvDetails(
-    val summary: MediaSummary,
-    val seasonCount: Int?,
-    val certification: String?,
-    val cast: List<CastMember>,
-    val creators: List<String>,
-    val seasons: List<SeasonSummary>,
-    val recommendations: List<MediaSummary>,
-    val trailers: List<VideoTrailer>,
-    val tmdbPageUrl: String
-)
-
-data class SeasonSummary(
-    val seasonNumber: Int,
-    val name: String,
-    val posterUrl: String?,
-    val airDate: String?
-)
-
-data class Episode(
-    val id: Long,
-    val seasonNumber: Int,
-    val episodeNumber: Int,
-    val title: String,
-    val overview: String?,
-    val runtimeMinutes: Int?,
-    val stillUrl: String?,
-    val airDate: String?
-)
-
-data class AppSettings(
-    val languageTag: String,
-    val regionCode: String,
-    val imageQuality: ImageQuality
-)
-
-enum class ImageQuality { Low, Standard, High }
-```
-
-Notes:
-- All optional TMDB fields remain nullable.
-- Keep TMDB numeric IDs and media type together. A movie ID and TV ID are not interchangeable.
-- Dates should remain parseable values or ISO strings at the domain boundary; UI formatting belongs to presentation.
-- If image URL construction is centralized in `ImageUrlFactory`, the domain model may expose nullable image paths instead of URLs. Choose one approach and use it consistently.
-- Domain models must not contain Compose `ImageVector`, `Painter`, `Modifier`, Room annotations or Retrofit annotations.
+See [Domain contracts](DOMAIN_CONTRACTS.md) for constructor invariants and the complete source-of-truth package layout.
 
 ## 4. Repository interfaces
 
-The data worker should implement these interfaces; the UI worker should consume them through ViewModels.
+The canonical interfaces are implemented in `domain/repository/`:
 
-```kotlin
-interface CatalogRepository {
-    suspend fun getHomeCatalog(): HomeCatalog
-    suspend fun getShowsCatalog(categoryId: String? = null): BrowseCatalog
-    suspend fun getMoviesCatalog(categoryId: String? = null): BrowseCatalog
-    suspend fun getHolidayCatalog(): BrowseCatalog
+- `CatalogRepository` owns Home, Shows, Movies, Holidays, row-on-demand, Search, More Like This, details, seasons/episodes, recommended titles and genre retrieval. Browse selection uses typed `BrowseCategory`, not category strings or TMDB IDs supplied by UI.
+- `ProfileRepository` exposes `StateFlow<List<Profile>>`, selected profile ID and suspendable selection. The old `profile.data.Profile` / `ProfileRepository` names are temporary type aliases only.
+- `WatchlistRepository` is the local Room-backed My List contract and uses typed `MediaId`.
+- `SettingsRepository` owns observable app preferences, credential tests/status/save/clear, cache clearing and database status. It never exposes stored credential values through a Flow.
 
-    fun search(query: String): Flow<PagingData<MediaSummary>>
-    fun getRecommendations(mediaId: MediaId): Flow<PagingData<MediaSummary>>
+Catalog filters are defined by `domain/catalog/CatalogQuery.kt`. They express genre, keyword, language, country, quality, freshness, runtime and year intent without exposing TMDB query syntax. Keyword text must be resolved through TMDB `/search/keyword`; never invent keyword IDs. The data worker maps `BrowseCategory` values to TMDB genre/country/language/keyword combinations.
 
-    suspend fun getMovieDetails(id: Long): MovieDetails
-    suspend fun getTvDetails(id: Long): TvDetails
-    suspend fun getSeasonEpisodes(seriesId: Long, seasonNumber: Int): List<Episode>
+`RowCatalog` contains stable row IDs and query recipes. Its `titleKey` values are resource keys, not final visible copy; UI must map them to screenshot-approved labels. Optional rows must be omitted when their keyword cannot be resolved or they return no meaningful results.
 
-    suspend fun getRecommendedTitles(): List<MediaSummary>
-    suspend fun getGenres(mediaType: MediaType): List<Genre>
-}
+Home startup and lazy loading are separated: `getHomeCatalog()` returns the hero and initial section(s) needed for the first render; `getHomeSection(sectionId)` loads later rows as they approach the viewport. Only Search and More Like This use Paging 3. Do not add paging to Home/browse rows.
 
-interface ProfileRepository {
-    val profiles: StateFlow<List<Profile>>
-    val selectedProfileId: StateFlow<String?>
-    suspend fun selectProfile(profileId: String)
-}
-
-interface WatchlistRepository {
-    fun observeWatchlist(): Flow<List<MediaSummary>>
-    suspend fun add(mediaId: MediaId)
-    suspend fun remove(mediaId: MediaId)
-    suspend fun contains(mediaId: MediaId): Boolean
-}
-
-interface SettingsRepository {
-    val settings: Flow<AppSettings>
-    suspend fun updateLanguage(languageTag: String)
-    suspend fun updateRegion(regionCode: String)
-    suspend fun updateImageQuality(quality: ImageQuality)
-    suspend fun getCredentialStatus(): CredentialStatus
-    suspend fun testCredential(credential: TmdbCredentialInput): CredentialTestResult
-    suspend fun saveCredential(credential: TmdbCredentialInput)
-    suspend fun clearCredential()
-    suspend fun clearImageCache()
-    suspend fun clearHttpCache()
-    suspend fun getDatabaseStatus(): DatabaseStatus
-}
-
-```
-
-Implementation notes:
-- Add the Paging 3 imports from `androidx.paging` in the actual source.
-- If catalog functions need explicit category/query types, prefer a typed `CatalogQuery` over free-form strings.
-- Prefer suspend functions for bounded first-page/detail requests and Flow for observable local state.
-- Search must debounce 300 ms and cancel obsolete requests. The repository may expose a PagingSource/Flow; do not launch uncancellable work for every keystroke.
-- Profile startup is coordinated by the app root. Selecting a profile immediately shows the loading overlay, persists the selected profile, then opens Home underneath that overlay. Home reports readiness only after its hero and first catalog row are render-ready. The overlay is removed on that profile-scoped signal or after a hard three-second cap, whichever occurs first. Credential-required and retryable-error states count as render-ready states; a fixed delay must never be used as a readiness substitute.
+The data worker owns all repository implementations and the mapping from TMDB/Room/DataStore into these types. The UI worker consumes only domain interfaces from ViewModels.
 
 ## 5. Result, errors and screen-state contract
 
@@ -321,15 +176,7 @@ Rules:
 
 ## 8. Profile contract
 
-Profile model:
-```kotlin
-data class Profile(
-    val id: String,
-    val displayName: String,
-    val avatarKey: String?,
-    val isKidsProfile: Boolean = false
-)
-```
+Profile is defined once in `domain.model.Profile`. The existing `profile.data.Profile` name is a type alias for compatibility; do not create a second profile model.
 
 - UI receives a list and selected profile ID from `ProfileRepository`.
 - The current generic local profiles are placeholders only. Do not hardcode actual user names into UI.
