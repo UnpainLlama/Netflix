@@ -15,11 +15,12 @@ interface ProfileRow {
   updatedAt: number;
 }
 
+/** Create the first profile using the account's registered name. */
 async function ensureDefaultProfile(db: D1Database, userId: string): Promise<void> {
   const now = Date.now();
   await db.prepare(
-    "INSERT INTO profiles (id, userId, displayName, avatarKey, isKidsProfile, createdAt, updatedAt) SELECT ?, ?, ?, NULL, 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM profiles WHERE userId = ?)"
-  ).bind(crypto.randomUUID(), userId, "Who's Watching?", now, now, userId).run();
+    "INSERT INTO profiles (id, userId, displayName, avatarKey, isKidsProfile, createdAt, updatedAt) SELECT ?, user.id, COALESCE(NULLIF(TRIM(user.name), ''), 'Profile'), NULL, 0, ?, ? FROM user WHERE user.id = ? AND NOT EXISTS (SELECT 1 FROM profiles WHERE userId = ?)"
+  ).bind(crypto.randomUUID(), now, now, userId, userId).run();
 }
 
 async function getOwnedProfile(db: D1Database, profileId: string, userId: string): Promise<boolean> {
