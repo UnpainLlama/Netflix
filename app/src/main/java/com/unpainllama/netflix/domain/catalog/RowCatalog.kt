@@ -22,6 +22,7 @@ object RowCatalog {
     const val TRENDING_TV_WEEK = "trending-tv-week"
     const val POPULAR_TV = "popular-tv"
     const val TRENDING_MOVIES_WEEK = "trending-movies-week"
+    const val TRENDING_ALL_WEEK = "trending-all-week"
     const val QUALITY_MOVIES = "quality-movies"
     const val QUALITY_TV = "quality-tv"
     const val RECENT_MOVIES = "recent-movies"
@@ -32,20 +33,24 @@ object RowCatalog {
     val definitions: List<HomeRowDefinition> = listOf(
         HomeRowDefinition(
             TRENDING_TV_WEEK, "home.row.trending.tv.week",
-            CatalogQuery(MediaType.Tv, CatalogSource.TrendingWeek), optional = false
+            CatalogQuery(CatalogMediaScope.Tv, CatalogSource.TrendingWeek), optional = false
         ),
         HomeRowDefinition(
             POPULAR_TV, "home.row.popular.tv",
-            CatalogQuery(MediaType.Tv, CatalogSource.Popular), optional = true
+            CatalogQuery(CatalogMediaScope.Tv, CatalogSource.Popular), optional = true
         ),
         HomeRowDefinition(
             TRENDING_MOVIES_WEEK, "home.row.trending.movies.week",
-            CatalogQuery(MediaType.Movie, CatalogSource.TrendingWeek), optional = true
+            CatalogQuery(CatalogMediaScope.Movie, CatalogSource.TrendingWeek), optional = true
+        ),
+        HomeRowDefinition(
+            TRENDING_ALL_WEEK, "home.row.trending.all.week",
+            CatalogQuery(CatalogMediaScope.All, CatalogSource.TrendingWeek), optional = true
         ),
         HomeRowDefinition(
             QUALITY_MOVIES, "home.row.quality.movies",
             CatalogQuery(
-                mediaType = MediaType.Movie,
+                mediaScope = CatalogMediaScope.Movie,
                 filters = listOf(CatalogFilter.Quality()),
                 sort = CatalogSort.VoteAverageDescending
             ),
@@ -54,7 +59,7 @@ object RowCatalog {
         HomeRowDefinition(
             QUALITY_TV, "home.row.quality.tv",
             CatalogQuery(
-                mediaType = MediaType.Tv,
+                mediaScope = CatalogMediaScope.Tv,
                 filters = listOf(CatalogFilter.Quality()),
                 sort = CatalogSort.VoteAverageDescending
             ),
@@ -63,7 +68,7 @@ object RowCatalog {
         HomeRowDefinition(
             RECENT_MOVIES, "home.row.recent.movies",
             CatalogQuery(
-                mediaType = MediaType.Movie,
+                mediaScope = CatalogMediaScope.Movie,
                 filters = listOf(CatalogFilter.Freshness()),
                 sort = CatalogSort.ReleaseDateDescending
             ),
@@ -72,7 +77,7 @@ object RowCatalog {
         HomeRowDefinition(
             RECENT_TV, "home.row.recent.tv",
             CatalogQuery(
-                mediaType = MediaType.Tv,
+                mediaScope = CatalogMediaScope.Tv,
                 filters = listOf(CatalogFilter.Freshness()),
                 sort = CatalogSort.FirstAirDateDescending
             ),
@@ -81,7 +86,7 @@ object RowCatalog {
         HomeRowDefinition(
             HOLIDAY_MOVIES, "home.row.holiday.movies",
             CatalogQuery(
-                mediaType = MediaType.Movie,
+                mediaScope = CatalogMediaScope.Movie,
                 filters = listOf(CatalogFilter.KeywordText("Christmas"))
             ),
             optional = true
@@ -89,7 +94,7 @@ object RowCatalog {
         HomeRowDefinition(
             HOLIDAY_TV, "home.row.holiday.tv",
             CatalogQuery(
-                mediaType = MediaType.Tv,
+                mediaScope = CatalogMediaScope.Tv,
                 filters = listOf(CatalogFilter.KeywordText("Christmas"))
             ),
             optional = true
@@ -101,5 +106,9 @@ object RowCatalog {
     fun get(id: String): HomeRowDefinition? = definitionsById[id]
 
     fun forMediaType(mediaType: MediaType): List<HomeRowDefinition> =
-        definitions.filter { it.query.mediaType == mediaType }
+        definitions.filter { when (it.query.mediaScope) {
+                CatalogMediaScope.Movie -> mediaType == MediaType.Movie
+                CatalogMediaScope.Tv -> mediaType == MediaType.Tv
+                CatalogMediaScope.All -> true
+            } }
 }

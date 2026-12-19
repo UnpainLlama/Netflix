@@ -7,7 +7,11 @@ import kotlinx.coroutines.flow.Flow
 /** Local Room-backed My List contract; it does not represent a TMDB account list. */
 interface WatchlistRepository {
     fun observeWatchlist(): Flow<List<MediaSummary>>
-    suspend fun add(mediaId: MediaId)
+    /**
+     * Persists a local metadata snapshot with the typed ID so My Netflix can render
+     * saved titles offline without relying on a TMDB account list.
+     */
+    suspend fun add(media: MediaSummary)
     suspend fun remove(mediaId: MediaId)
     suspend fun contains(mediaId: MediaId): Boolean
 }

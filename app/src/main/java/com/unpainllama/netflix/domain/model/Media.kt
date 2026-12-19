@@ -17,6 +17,11 @@ data class MediaId(
     init {
         require(value > 0L) { "TMDB IDs must be positive." }
     }
+
+    fun requireType(expected: MediaType): MediaId {
+        require(type == expected) { "Expected $expected ID but received $type." }
+        return this
+    }
 }
 
 data class Genre(
@@ -58,12 +63,13 @@ data class MediaSummary(
 
 data class CatalogSection(
     val id: String,
-    val title: String,
+    /** Resource key resolved by UI against screenshot-approved copy. */
+    val titleKey: String,
     val items: List<MediaSummary>
 ) {
     init {
         require(id.isNotBlank()) { "Catalog section ID must not be blank." }
-        require(title.isNotBlank()) { "Catalog section title must not be blank." }
+        require(titleKey.isNotBlank()) { "Catalog section title key must not be blank." }
     }
 }
 
@@ -80,9 +86,19 @@ data class HomeCatalog(
 }
 
 data class BrowseCatalog(
+    val mediaType: MediaType,
     val hero: MediaSummary?,
     val sections: List<CatalogSection>
-)
+) {
+    init {
+        require(hero == null || hero.id.type == mediaType) {
+            "Browse hero media type must match the selected browse mode."
+        }
+        require(sections.all { section -> section.items.all { it.id.type == mediaType } }) {
+            "Browse sections must contain only the selected media type."
+        }
+    }
+}
 
 data class CastMember(
     val id: Long,

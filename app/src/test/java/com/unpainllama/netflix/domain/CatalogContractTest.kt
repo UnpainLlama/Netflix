@@ -2,6 +2,7 @@ package com.unpainllama.netflix.domain
 
 import com.unpainllama.netflix.domain.catalog.BrowseCategory
 import com.unpainllama.netflix.domain.catalog.CatalogFilter
+import com.unpainllama.netflix.domain.catalog.CatalogMediaScope
 import com.unpainllama.netflix.domain.catalog.CatalogQuery
 import com.unpainllama.netflix.domain.catalog.RowCatalog
 import com.unpainllama.netflix.domain.model.MediaType
@@ -35,7 +36,7 @@ class CatalogContractTest {
     @Test
     fun trendingHeroRecipeUsesWeeklyTvTrending() {
         val definition = requireNotNull(RowCatalog.get(RowCatalog.TRENDING_TV_WEEK))
-        assertEquals(MediaType.Tv, definition.query.mediaType)
+        assertEquals(CatalogMediaScope.Tv, definition.query.mediaScope)
         assertEquals(
             com.unpainllama.netflix.domain.catalog.CatalogSource.TrendingWeek,
             definition.query.source
@@ -63,6 +64,13 @@ class CatalogContractTest {
         )
         assertTrue(
             runCatching { CatalogFilter.Quality(11.0, 50) }.isFailure
+        )
+        assertTrue(
+            runCatching { CatalogFilter.Certification("USA", "PG-13") }.isFailure
+        )
+        assertEquals(
+            CatalogMediaScope.All,
+            requireNotNull(RowCatalog.get(RowCatalog.TRENDING_ALL_WEEK)).query.mediaScope
         )
     }
 }

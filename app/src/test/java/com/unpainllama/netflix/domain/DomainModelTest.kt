@@ -22,6 +22,13 @@ class DomainModelTest {
             MediaId(0L, MediaType.Movie)
         }
         assertEquals(MediaType.Tv, MediaId(123L, MediaType.Tv).type)
+        assertThrows(IllegalArgumentException::class.java) {
+            MediaId(123L, MediaType.Movie).requireType(MediaType.Tv)
+        }
+        assertEquals(
+            MediaType.Movie,
+            MediaId(123L, MediaType.Movie).requireType(MediaType.Movie).type
+        )
     }
 
     @Test
@@ -79,10 +86,25 @@ class DomainModelTest {
 
     @Test
     fun credentialValueIsRedactedFromStringRepresentation() {
-        val credential = TmdbCredentialInput.ApiKey("secret-api-key")
-        assertFalse(credential.toString().contains("secret-api-key"))
-        assertTrue(credential.toString().contains("REDACTED"))
-        assertEquals(com.unpainllama.netflix.domain.model.TmdbCredentialType.ApiKeyV3, credential.type)
+        val credentials = listOf(
+            TmdbCredentialInput.ApiKey("secret-api-key"),
+            TmdbCredentialInput.ReadAccessToken("secret-read-token")
+        )
+        credentials.forEach { credential ->
+            assertFalse(credential.toString().contains(credential.value))
+            assertTrue(credential.toString().contains("REDACTED"))
+        }
+        assertEquals(
+            com.unpainllama.netflix.domain.model.TmdbCredentialType.ApiKeyV3,
+            credentials[0].type
+        )
+        assertEquals(
+            com.unpainllama.netflix.domain.model.TmdbCredentialType.ReadAccessTokenV4,
+            credentials[1].type
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            TmdbCredentialInput.ApiKey(" ")
+        }
     }
 
     private fun summary(type: MediaType) = MediaSummary(

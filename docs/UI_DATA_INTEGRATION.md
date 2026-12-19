@@ -78,7 +78,8 @@ Current repository package names may be migrated incrementally; avoid broad unre
 
 The canonical Kotlin declarations are implemented in `domain/model/`:
 
-- `MediaId(value: Long, type: MediaType)` binds numeric TMDB identity to Movie or Tv and rejects non-positive IDs.
+- `MediaId(value: Long, type: MediaType)` binds numeric TMDB identity to Movie or Tv, rejects non-positive IDs and provides `requireType` for endpoint preconditions.
+- `CatalogQuery` uses Movie/Tv/All scopes so mixed trending feeds are representable without losing the media type of individual results.
 - `MediaSummary` is the shared list/search/recommendation/watchlist item. Optional TMDB values remain nullable.
 - `Genre`, `CastMember`, `VideoTrailer`, `MovieDetails`, `TvDetails`, `SeasonSummary` and `Episode` are normalized domain records.
 - `Profile` is the shared local profile model.
@@ -94,9 +95,10 @@ See [Domain contracts](DOMAIN_CONTRACTS.md) for constructor invariants and the c
 
 The canonical interfaces are implemented in `domain/repository/`:
 
-- `CatalogRepository` owns Home, Shows, Movies, Holidays, row-on-demand, Search, More Like This, details, seasons/episodes, recommended titles and genre retrieval. Browse selection uses typed `BrowseCategory`, not category strings or TMDB IDs supplied by UI.
+- `CatalogRepository` owns Home, Shows, Movies, Holidays, row-on-demand, Search, More Like This, details, seasons/episodes, recommended titles and genre retrieval.
+- `BrowseCatalog` declares its media type; all items and any hero must match it. `CatalogSection.titleKey` is resolved to approved screenshot text by UI. Browse selection uses typed `BrowseCategory`, not category strings or TMDB IDs supplied by UI.
 - `ProfileRepository` exposes `StateFlow<List<Profile>>`, selected profile ID and suspendable selection. The old `profile.data.Profile` / `ProfileRepository` names are temporary type aliases only.
-- `WatchlistRepository` is the local Room-backed My List contract and uses typed `MediaId`.
+- `WatchlistRepository` is the local Room-backed My List contract and uses typed `MediaId`. Add takes a `MediaSummary` snapshot so Room can render saved titles offline without relying on a TMDB lookup.
 - `SettingsRepository` owns observable app preferences, credential tests/status/save/clear, cache clearing and database status. It never exposes stored credential values through a Flow.
 
 Catalog filters are defined by `domain/catalog/CatalogQuery.kt`. They express genre, keyword, language, country, quality, freshness, runtime and year intent without exposing TMDB query syntax. Keyword text must be resolved through TMDB `/search/keyword`; never invent keyword IDs. The data worker maps `BrowseCategory` values to TMDB genre/country/language/keyword combinations.

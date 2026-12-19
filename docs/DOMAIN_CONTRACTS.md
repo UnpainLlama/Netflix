@@ -17,8 +17,9 @@ DTOs, DAOs or entities.
 
 ## Media identity and summaries
 
-- `MediaId(value, type)` is the only canonical media identity. Its value must be positive.
-  Movie and TV IDs must never be used interchangeably.
+- `MediaId(value, type)` is the canonical media identity. Its value must be positive.
+  Movie and TV IDs must never be used interchangeably; repositories validate the type with
+  `requireType` before constructing endpoint paths.
 - `MediaType` is `Movie` or `Tv`.
 - `MediaSummary` is shared by catalog, search, details, recommendations and watchlist.
 - Missing TMDB overview, artwork, date, rating, vote count and popularity remain nullable.
@@ -37,12 +38,15 @@ not contain TMDB genre IDs, keyword IDs or region-specific mappings. The data la
 those from TMDB and the selected app settings.
 
 `CatalogFilter` provides typed inputs for genres, resolved keyword IDs, keyword text to be
-resolved, origin country, original language, quality intent with data-layer defaults, rolling freshness windows,
-runtime ranges and year ranges. `CatalogQuery` combines a media type, source, filters, sorting
-and page. Data code converts this structure to TMDB endpoint/parameter combinations.
+resolved, origin country, original language, certification/region, quality intent with data-layer
+defaults, rolling freshness windows, runtime ranges and year ranges. `CatalogQuery` combines a
+media scope (Movie, Tv or All), source, filters, sorting and page. The All scope is required
+for mixed-media trending endpoints; individual results still carry an explicit Movie/Tv ID type. Data code converts this structure to TMDB endpoint/parameter combinations.
 
-`RowCatalog` supplies stable row IDs, presentation resource keys and filter recipes. Resource
-keys are not final visible copy; the UI maps them to the screenshot-approved row labels.
+`RowCatalog` supplies stable row IDs, presentation resource keys and filter recipes. Both
+`HomeRowDefinition` and `CatalogSection` carry `titleKey`; neither stores screenshot copy.
+The UI maps those keys to approved visible labels. `BrowseCatalog` declares its media type
+and validates that its hero and section items match that type.
 Keyword-based rows are optional. The data layer resolves keyword text through
 `/search/keyword`; if no useful ID/results exist, it omits the row. Do not invent keyword IDs,
 fill empty rows with unrelated popular titles, or introduce hand-picked franchises/episodes.
@@ -58,6 +62,8 @@ Only Home's actual first-render content should trigger the profile readiness cal
   Like This paging, details, TV seasons/episodes, recommended titles and genres.
 - `ProfileRepository`: observable profiles/selected profile plus suspendable selection.
 - `WatchlistRepository`: local My List observation and mutations keyed by typed MediaId.
+  `add(MediaSummary)` stores a metadata snapshot with the ID so saved titles remain renderable
+  without a live TMDB lookup or account list.
 - `SettingsRepository`: preferences, credential test/save/status, cache clearing and database
   status. Credential observations expose status/type, never the credential value.
 
@@ -82,5 +88,8 @@ text. Persist accepted credentials using the documented Android Keystore/DataSto
 - [x] Browse categories and typed catalog filters are defined.
 - [x] Home row templates use stable IDs and no invented TMDB keyword IDs.
 - [x] UI-facing CatalogTitle is a projection, not a second domain model.
-- [x] Unit tests cover key invariants and catalog vocabulary.
+- [x] Unit tests cover credential construction/redaction for both credential types, media
+  identity, typed catalog scopes, screenshot category vocabulary and query validation.
+- [x] Shared contracts cover mixed-media catalog queries, typed browse heroes, certification
+  filters, row title keys and watchlist metadata snapshots.
 - [ ] Data-layer implementations and TMDB mapping are Slice 6 onward.

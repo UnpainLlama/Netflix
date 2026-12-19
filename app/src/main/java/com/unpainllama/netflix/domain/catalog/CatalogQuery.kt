@@ -1,7 +1,5 @@
 package com.unpainllama.netflix.domain.catalog
 
-import com.unpainllama.netflix.domain.model.MediaType
-
 /** Product category names are stable; TMDB-specific mappings live in the data layer. */
 enum class BrowseCategory(val displayName: String) {
     Action("Action"),
@@ -23,6 +21,8 @@ enum class BrowseCategory(val displayName: String) {
     Kids("Kids"),
     RealityAndTalk("Reality & Talk")
 }
+
+enum class CatalogMediaScope { Movie, Tv, All }
 
 enum class CatalogSource { Discover, TrendingDay, TrendingWeek, Popular }
 
@@ -55,6 +55,13 @@ sealed interface CatalogFilter {
 
     data class OriginalLanguage(val languageCode: String) : CatalogFilter {
         init { require(languageCode.matches(Regex("^[a-z]{2,3}(-[A-Z]{2})?$"))) }
+    }
+
+    data class Certification(val countryCode: String, val rating: String) : CatalogFilter {
+        init {
+            require(countryCode.matches(Regex("^[A-Z]{2}$")))
+            require(rating.isNotBlank())
+        }
     }
 
     /**
@@ -96,7 +103,7 @@ sealed interface CatalogFilter {
 }
 
 data class CatalogQuery(
-    val mediaType: MediaType,
+    val mediaScope: CatalogMediaScope,
     val source: CatalogSource = CatalogSource.Discover,
     val filters: List<CatalogFilter> = emptyList(),
     val sort: CatalogSort = CatalogSort.PopularityDescending,

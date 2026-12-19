@@ -27,15 +27,15 @@ enum class TmdbCredentialType {
  * methods would make accidental secret disclosure easier.
  */
 sealed class TmdbCredentialInput protected constructor(
-    open val value: String
+    val value: String
 ) {
     init {
         require(value.isNotBlank()) { "TMDB credential must not be blank." }
     }
 
-    class ApiKey(override val value: String) : TmdbCredentialInput(value)
+    class ApiKey(value: String) : TmdbCredentialInput(value)
 
-    class ReadAccessToken(override val value: String) : TmdbCredentialInput(value)
+    class ReadAccessToken(value: String) : TmdbCredentialInput(value)
 
     final override fun toString(): String =
         "${this::class.simpleName}(value=[REDACTED])"
