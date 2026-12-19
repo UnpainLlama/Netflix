@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Netflix</string>
+
+    <string name="home_row_trending_tv_week">Trending TV This Week</string>
+    <string name="home_row_popular_tv">Popular TV</string>
+    <string name="home_row_trending_movies_week">Trending Movies This Week</string>
+    <string name="home_row_trending_all_week">Trending This Week</string>
+    <string name="home_row_quality_movies">Top Rated Movies</string>
+    <string name="home_row_quality_tv">Top Rated TV</string>
+    <string name="home_row_recent_movies">Recently Released Movies</string>
+    <string name="home_row_recent_tv">Recently Released TV</string>
+    <string name="home_row_holiday_movies">Holiday Movies</string>
+    <string name="home_row_holiday_tv">Holiday TV</string>
 </resources>
