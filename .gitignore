@@ -1,0 +1,17 @@
+node_modules/
+npm-debug.log*
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+coverage/
+dist/
+worker-configuration.d.ts
+.tmp/
+.DS_Store
+.gradle/
+local.properties
+**/build/
+*.iml
+.idea/
