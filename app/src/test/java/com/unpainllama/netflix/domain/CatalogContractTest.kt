@@ -5,7 +5,6 @@ import com.unpainllama.netflix.domain.catalog.CatalogFilter
 import com.unpainllama.netflix.domain.catalog.CatalogMediaScope
 import com.unpainllama.netflix.domain.catalog.CatalogQuery
 import com.unpainllama.netflix.domain.catalog.RowCatalog
-import com.unpainllama.netflix.domain.model.MediaType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,7 +58,7 @@ class CatalogContractTest {
     fun catalogQueryRejectsInvalidPageAndFilters() {
         assertTrue(
             runCatching {
-                CatalogQuery(mediaType = MediaType.Movie, page = 0)
+                CatalogQuery(mediaScope = CatalogMediaScope.Movie, page = 0)
             }.isFailure
         )
         assertTrue(
