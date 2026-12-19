@@ -19,6 +19,11 @@ jobs:
     name: Build, lint, and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+      ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+      ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+      ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
 
     steps:
       - name: Check out source
@@ -42,13 +47,30 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      # Reuse the same debug certificate across CI runs so Google OAuth
-      # continues to recognise APKs built by this workflow.
-      - name: Restore debug signing key
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: netflix-android-debug-signing-key-v1
+      - name: Restore persistent development signing keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$ANDROID_SIGNING_KEYSTORE_BASE64" ]]; then
+            echo "::warning::Dedicated development signing secrets are not configured. This run will use the temporary runner debug certificate."
+            exit 0
+          fi
+
+          for secret_name in ANDROID_SIGNING_STORE_PASSWORD ANDROID_SIGNING_KEY_ALIAS ANDROID_SIGNING_KEY_PASSWORD; do
+            if [[ -z "${!secret_name}" ]]; then
+              echo "::error::Missing GitHub Actions secret ${secret_name}."
+              exit 1
+            fi
+          done
+
+          umask 077
+          KEYSTORE_DIR="$RUNNER_TEMP/android-signing"
+          mkdir -p "$KEYSTORE_DIR"
+          KEYSTORE_PATH="$KEYSTORE_DIR/netflix-development.jks"
+          printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "ANDROID_SIGNING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "Persistent development signing keystore restored."
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
