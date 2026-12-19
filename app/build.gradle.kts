@@ -7,9 +7,25 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val developmentKeystorePath = System.getenv("ANDROID_SIGNING_KEYSTORE_PATH")
+val hasDevelopmentSigningKey = !developmentKeystorePath.isNullOrBlank()
+
 android {
     namespace = "com.unpainllama.netflix"
     compileSdk = 36
+
+    // CI uses a dedicated development keystore supplied through GitHub Actions
+    // Secrets. Local builds continue to use Android's normal local debug key.
+    signingConfigs {
+        if (hasDevelopmentSigningKey) {
+            create("development") {
+                storeFile = file(developmentKeystorePath!!)
+                storePassword = System.getenv("ANDROID_SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "com.unpainllama.netflix"
@@ -18,6 +34,14 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (hasDevelopmentSigningKey) {
+                signingConfig = signingConfigs.getByName("development")
+            }
+        }
     }
 
     buildFeatures { compose = true }
