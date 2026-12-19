@@ -7,6 +7,9 @@ import com.unpainllama.netflix.data.tmdb.dto.TmdbCreatedByDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbCrewDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbCreditsDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbMediaDto
+import com.unpainllama.netflix.data.tmdb.dto.TmdbGenreDto
+import com.unpainllama.netflix.data.tmdb.dto.TmdbGenreResponseDto
+import com.unpainllama.netflix.data.tmdb.dto.TmdbEpisodeDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbMovieDetailsDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbReleaseCountryDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbReleaseDateDto
@@ -182,6 +185,61 @@ class TmdbNetworkingTest {
         assertEquals(listOf("Creator"), tv.creators)
         assertEquals(listOf(0, 1), tv.seasons.map { it.seasonNumber })
         assertEquals("16", tv.certification)
+    }
+
+    @Test
+    fun genreAndEpisodeMappingKeepsOnlyValidDataAndSelectedSeason() {
+        val mapper = mapper()
+        val genres = mapper.mapGenres(
+            TmdbGenreResponseDto(
+                listOf(
+                    TmdbGenreDto(id = 28, name = "Action"),
+                    TmdbGenreDto(id = 0, name = "Invalid"),
+                    TmdbGenreDto(id = 35, name = " ")
+                )
+            )
+        )
+        assertEquals(listOf("Action"), genres.map { it.name })
+
+        val episodes = mapper.mapEpisodes(
+            seasonNumber = 2,
+            dtos = listOf(
+                TmdbEpisodeDto(
+                    id = 55,
+                    name = "Episode title",
+                    seasonNumber = 99,
+                    episodeNumber = 1,
+                    overview = null,
+                    runtime = null,
+                    stillPath = null
+                ),
+                TmdbEpisodeDto(id = 0, name = "Invalid", episodeNumber = 2)
+            ),
+            quality = ImageQuality.Standard
+        )
+        assertEquals(1, episodes.size)
+        assertEquals(2, episodes.single().seasonNumber)
+        assertEquals(1, episodes.single().episodeNumber)
+        assertNull(episodes.single().overview)
+        assertNull(episodes.single().runtimeMinutes)
+        assertNull(episodes.single().stillUrl)
+    }
+
+    @Test
+    fun discoverRejectsUnsupportedRuntimeSorting() {
+        val builder = TmdbDiscoverQueryBuilder(CatalogQueryPolicy(8.0, 200, 45))
+        assertTrue(
+            runCatching {
+                builder.build(
+                    CatalogQuery(
+                        mediaScope = CatalogMediaScope.Movie,
+                        sort = CatalogSort.RuntimeAscending
+                    ),
+                    languageTag = "en-US",
+                    regionCode = "US"
+                )
+            }.isFailure
+        )
     }
 
     @Test

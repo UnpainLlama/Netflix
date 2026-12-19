@@ -165,14 +165,10 @@ class TmdbDiscoverQueryBuilder(
                 require(query.mediaScope == CatalogMediaScope.Tv)
                 "first_air_date.desc"
             }
-            CatalogSort.RuntimeAscending -> {
-                require(query.mediaScope == CatalogMediaScope.Movie)
-                "with_runtime.asc"
-            }
-            CatalogSort.RuntimeDescending -> {
-                require(query.mediaScope == CatalogMediaScope.Movie)
-                "with_runtime.desc"
-            }
+            CatalogSort.RuntimeAscending, CatalogSort.RuntimeDescending ->
+                throw IllegalArgumentException(
+                    "TMDB Discover supports runtime range filters, not runtime sorting."
+                )
         }
 
     private fun scopePath(scope: CatalogMediaScope): String = when (scope) {

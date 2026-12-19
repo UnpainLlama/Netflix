@@ -4,11 +4,13 @@ import com.unpainllama.netflix.data.tmdb.dto.TmdbAggregateCastDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbCastDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbEpisodeDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbMediaDto
+import com.unpainllama.netflix.data.tmdb.dto.TmdbGenreResponseDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbMovieDetailsDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbTvDetailsDto
 import com.unpainllama.netflix.data.tmdb.dto.TmdbVideoDto
 import com.unpainllama.netflix.domain.model.CastMember
 import com.unpainllama.netflix.domain.model.Episode
+import com.unpainllama.netflix.domain.model.Genre
 import com.unpainllama.netflix.domain.model.ImageQuality
 import com.unpainllama.netflix.domain.model.MediaId
 import com.unpainllama.netflix.domain.model.MediaSummary
@@ -51,6 +53,13 @@ class TmdbDomainMapper(private val images: TmdbImageUrlFactory) {
             popularity = dto.popularity?.takeIf { it >= 0.0 }
         )
     }
+
+    fun mapGenres(dto: TmdbGenreResponseDto): List<Genre> =
+        dto.genres.mapNotNull { genre ->
+            val name = genre.name?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            if (genre.id <= 0) return@mapNotNull null
+            Genre(id = genre.id, name = name)
+        }
 
     /** Mixed search/trending responses include Movie/TV only, excluding person results. */
     fun mapMultiMedia(dto: TmdbMediaDto, quality: ImageQuality): MediaSummary? {
