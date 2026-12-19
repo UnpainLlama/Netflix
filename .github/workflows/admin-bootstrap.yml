@@ -1,0 +1,68 @@
+name: Bootstrap first Netflix administrator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netflix-first-admin-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    env:
+      BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL }}
+      ADMIN_BOOTSTRAP_SECRET: ${{ secrets.ADMIN_BOOTSTRAP_SECRET }}
+      ADMIN_INITIAL_PASSWORD: ${{ secrets.ADMIN_INITIAL_PASSWORD }}
+      ADMIN_EMAIL: joshuasgaga@gmail.com
+      ADMIN_NAME: Admin
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Verify bootstrap configuration
+        shell: bash
+        run: |
+          test -n "$BETTER_AUTH_URL" || { echo "::error::Missing Actions variable BETTER_AUTH_URL."; exit 1; }
+          test -n "$ADMIN_BOOTSTRAP_SECRET" || { echo "::error::Missing Actions secret ADMIN_BOOTSTRAP_SECRET."; exit 1; }
+          test -n "$ADMIN_INITIAL_PASSWORD" || { echo "::error::Missing Actions secret ADMIN_INITIAL_PASSWORD."; exit 1; }
+          test "${#ADMIN_INITIAL_PASSWORD}" -ge 12 || { echo "::error::ADMIN_INITIAL_PASSWORD must contain at least 12 characters."; exit 1; }
+      - name: Create the first administrator
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const baseUrl = new URL(process.env.BETTER_AUTH_URL);
+          if (baseUrl.protocol !== "https:") {
+            throw new Error("BETTER_AUTH_URL must use HTTPS.");
+          }
+
+          const response = await fetch(new URL("/api/v1/admin/bootstrap", baseUrl), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-admin-bootstrap-secret": process.env.ADMIN_BOOTSTRAP_SECRET
+            },
+            body: JSON.stringify({
+              email: process.env.ADMIN_EMAIL,
+              name: process.env.ADMIN_NAME,
+              password: process.env.ADMIN_INITIAL_PASSWORD
+            })
+          });
+
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok || body.status !== "created") {
+            const code = body?.error?.code ?? "BOOTSTRAP_FAILED";
+            console.error(`Administrator bootstrap failed: HTTP ${response.status} (${code}).`);
+            process.exit(1);
+          }
+
+          console.log("First administrator created successfully.");
+          console.log(`Administrator user ID: ${body.userId}`);
+          console.log(body.nextStep);
+          NODE
