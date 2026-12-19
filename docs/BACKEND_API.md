@@ -6,7 +6,7 @@ Base URL: the deployed `netflix` Worker origin. Unless listed under public/auth 
 
 - `GET /healthz` — Worker health only; does not prove D1 or TMDB health.
 - `/api/auth/*` — Better Auth email/password, Google, sessions and two-factor handlers.
-- `POST /api/v1/admin/bootstrap` — one-time initial administrator setup; the sole unauthenticated route under `/api/v1`. Requires `x-admin-bootstrap-secret`. The D1 state allows one successful setup; an interrupted setup claim expires after ten minutes.
+- `POST /api/v1/admin/bootstrap` — one-time initial administrator setup; the sole unauthenticated route under `/api/v1`. Requires `x-admin-bootstrap-secret`. The D1 state allows one successful setup; an interrupted setup claim expires after ten minutes. The repository's manually dispatched `Bootstrap first Netflix administrator` workflow calls this route using the Actions secret `ADMIN_INITIAL_PASSWORD`; the password is never a workflow input or logged.
 - `GET /api/v1/status` — authenticated session status.
 - `GET /api/v1/status/tmdb` — authenticated TMDB credential check against `/configuration`.
 
@@ -45,15 +45,15 @@ Catalogue requests use the account's language and region settings. The Worker co
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/profiles` | List owned profiles; creates a default if none exist |
+| GET | `/api/v1/profiles` | List owned profiles; creates the first profile from the account's registered name if none exist |
 | POST | `/api/v1/profiles` | Create profile; maximum five per account |
-| PATCH | `/api/v1/profiles/:profileId` | Update an owned profile |
+| PATCH | `/api/v1/profiles/:profileId` | Update an owned profile's display name, avatar key and/or kids flag |
 | DELETE | `/api/v1/profiles/:profileId` | Delete an owned profile; last profile cannot be removed |
 | GET | `/api/v1/profiles/:profileId/watchlist` | List that profile's watchlist |
 | POST | `/api/v1/profiles/:profileId/watchlist` | Add a movie or TV TMDB ID |
 | DELETE | `/api/v1/profiles/:profileId/watchlist/:mediaType/:tmdbId` | Remove a watchlist item |
 
-Profile ownership is checked against the authenticated user. D1 uniqueness prevents duplicate items per profile. D1 is canonical; Android Room is a cache.
+Profile ownership is checked against the authenticated user. D1 uniqueness prevents duplicate items per profile. D1 is canonical; Android Room is a cache. Each profile has its own display name and `avatarKey`; avatar keys identify assets supplied by the Android client (the API does not accept image file uploads). The profile update request accepts `{ "displayName": "Admin", "avatarKey": "avatar-key" }` with either field optional.
 
 ## Account preferences
 
